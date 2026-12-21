@@ -36,6 +36,13 @@ class Queue:
                 id TEXT PRIMARY KEY, checkpoint TEXT, state TEXT,
                 due REAL, attempts INTEGER, cap INTEGER, answer TEXT)""")
 
+            db.execute("""CREATE TABLE IF NOT EXISTS thread_claims(
+                thread TEXT PRIMARY KEY, job TEXT UNIQUE)""")
+            db.execute("""CREATE TRIGGER IF NOT EXISTS release_thread
+                AFTER UPDATE OF state ON jobs
+                WHEN NEW.state IN ('done','cancelled','review')
+                BEGIN DELETE FROM thread_claims WHERE job=NEW.id; END""")
+
     def execute(self, sql, *params):
         with closing(sqlite3.connect(self.path)) as db, db:
             db.row_factory = sqlite3.Row
@@ -47,8 +54,11 @@ class Queue:
             raise ValueError("Use a nonempty string ID and a positive attempt cap")
         if not math.isfinite(due) or due < 0:
             raise ValueError("Invalid timestamp")
-        self.execute("INSERT INTO jobs VALUES (?,?,'waiting',?,0,?,NULL)",
-                     key, json.dumps(checkpoint), due, cap)
+        with closing(sqlite3.connect(self.path)) as db, db:
+            db.execute("INSERT INTO jobs VALUES (?,?,'waiting',?,0,?,NULL)",
+                       (key, json.dumps(checkpoint), due, cap))
+            if isinstance(checkpoint, dict) and checkpoint.get("provider") == "codex":
+                db.execute("INSERT INTO thread_claims VALUES (?,?)", (checkpoint["thread"], key))
 
     def get(self, key):
         return self.execute("SELECT * FROM jobs WHERE id=?", key)

@@ -2,9 +2,9 @@
 
 **Queue a chat turn once. Resume it when the provider says to try again.**
 
-[Quick start](#quick-start) · [Provider support](#provider-support) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Provider support](#provider-support) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**1.0.0rc1** · Python 3.10+ · SQLite 3.35+ · MIT
+**1.0.0rc2** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
@@ -34,7 +34,7 @@ Run `python demo_api.py` for three simulated services over loopback. Each reject
 | OpenAI Chat Completions | Text and submitted history | rate_limit_exceeded + Retry-After |
 | Anthropic Claude Messages | Text and submitted history | rate_limit_error + Retry-After |
 | Google Gemini generateContent | Text and submitted history | RESOURCE_EXHAUSTED + RetryInfo or Retry-After |
-| Codex app-server | New turn on a stored thread in your host app | Latest reset across exhausted windows in one bucket |
+| Codex app-server | Follow-up on a stored local thread | Latest exhausted window, then fresh usage permission |
 | Other JSON APIs | Your callback | Opt-in HTTP 429 + Retry-After or explicit Unix timestamp |
 | ChatGPT, Claude.ai, Gemini web | Reopens one saved URL in a background tab | Time you choose in the [extension](extension/) |
 
@@ -80,6 +80,26 @@ JSON
 - For a scheduler, run `afterquota worker --once` on a recurring timer. It handles up to one due job per invocation. Use the absolute executable path and the same user account. No startup service is installed automatically.
 - Use `afterquota --db PATH COMMAND` to isolate accounts. A queued request uses the credentials available when the worker runs.
 
+## Continue a local Codex thread
+
+**Experimental · local Codex only.** Use a trusted project with a saved Codex thread. Install the CLI with `python -m pip install .` and have a recent signed-in `codex` executable on PATH. The app server must expose accountId and ordinaryUsageAllowed in account/rateLimits/read. No API key is needed for this path.
+
+From the original project directory, substitute the actual thread ID for THREAD_ID. Confirm what the previous turn finished before queueing one specific read-only follow-up.
+
+```sh
+echo 'Summarize the remaining findings. Do not repeat completed steps.' | afterquota codex findings THREAD_ID
+afterquota worker
+```
+
+Inspect with `afterquota list`, cancel while waiting with `afterquota cancel findings`, and read a completed reply with `afterquota result findings`. Stop older workers before upgrading. Use one private database per account and one writer per conversation.
+
+1. Submission records the thread, current directory, account fingerprint, latest turn ID and your instruction. The latest turn must be completed or explicitly failed with usageLimitExceeded.
+2. The worker reads fresh quota windows. If usage is exhausted it waits for the latest applicable reset. It sends no prompt during this wait. If already available, it can proceed immediately. Use `--at` to delay the first attempt.
+3. The worker requires affirmative usage permission, checks the latest turn before and after reopening the thread, and requests a read-only sandbox with shell network access disabled. It grants no interactive approvals.
+4. If another turn appeared, account identity changed, approval is required or a result is ambiguous, inspect the session before starting another job. The worker never automatically repeats a started turn after an uncertain outcome.
+
+The local Codex configuration can still enable external tools or hooks. Use a trusted profile without side-effecting integrations. The thread check is not an atomic lock against other clients. The queue allows one pending job per Codex thread in the same database. A crash can leave a running claim. Reconcile with the original thread before using a fresh database. No paid resets are redeemed. The worker never scans unrelated threads or watches web chats.
+
 ## Embed in Python
 
 ```python
@@ -113,7 +133,7 @@ The default database at `~/.afterquota/queue.db` holds plaintext prompts and res
 
 ## Verification
 
-The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Browser tests mock Chrome APIs. Live subscription resets and live paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Browser tests mock Chrome APIs. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
 ## Related projects
 

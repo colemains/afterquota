@@ -26,3 +26,13 @@ For a new adapter include tests for a retryable refusal, an ambiguous outcome, a
 - Test installing the built wheel and resuming an overdue job after a full machine restart on each supported OS.
 
 Include the tested versions and any limitations in your pull request.
+
+## Native Codex test
+
+With a compatible Codex binary on PATH, run the following from the repository root on Linux.
+
+```sh
+AFTERQUOTA_TEST_CODEX=1 python -m unittest test_session.RealServer -v
+```
+
+This opt-in test uses a temporary home, a temporary project and a local streaming model stub. The real app server creates and reopens a thread. Only the quota read is simulated in the RPC client. The test verifies that history reaches the second request, the earlier reset produces no request, and the same saved instruction is rejected after the thread advances. It uses no personal thread or credentials.

@@ -10,6 +10,8 @@ import sys
 import time
 
 from afterquota import Queue, Blocked
+from codex_session import capture, resume
+from providers import Review
 from chat_sdk import chat_step, validate, KEYS
 
 
@@ -25,6 +27,8 @@ def dispatch(key, saved):
         if saved["reset"] > time.time():
             raise Blocked(saved["reset"])
         return "Resumed the saved step."
+    if saved.get("provider") == "codex":
+        return resume(saved)
     return chat_step(key, saved)
 
 
@@ -74,6 +78,10 @@ def main(argv=None):
     submit.add_argument("--at", type=timestamp, default=0)
     submit.add_argument("--history", action="store_true")
     submit.add_argument("--cap", type=int, default=4)
+    codex = commands.add_parser("codex", help="Queue a follow-up on a saved local thread")
+    codex.add_argument("id")
+    codex.add_argument("thread")
+    codex.add_argument("--at", type=timestamp, default=0)
     commands.add_parser("demo").add_argument("id")
     commands.add_parser("worker").add_argument("--once", action="store_true")
     commands.add_parser("list")
@@ -98,6 +106,9 @@ def main(argv=None):
         validate(messages)
         queue.submit(args.id, dict(provider=args.provider, model=args.model,
                      messages=messages), due=args.at, cap=args.cap)
+    elif args.action == "codex":
+        saved = capture(args.thread, sys.stdin.read())
+        queue.submit(args.id, saved, due=args.at)
     elif args.action == "demo":
         queue.submit(args.id, {"provider": "demo", "reset": time.time()+3})
     elif args.action == "cancel" and not queue.cancel(args.id):
@@ -115,8 +126,11 @@ def main(argv=None):
 def entry():
     try:
         return main()
+    except (Review, EOFError, OSError, KeyError) as error:
+        print(f"{type(error).__name__}: check local setup, account and thread.", file=sys.stderr)
+        return 1
     except (ValueError, sqlite3.IntegrityError):
-        print("Invalid input or duplicate job ID. Check history, cap and job ID.", file=sys.stderr)
+        print("Check input, job ID and whether this thread already has a pending job.", file=sys.stderr)
         return 2
 
 
