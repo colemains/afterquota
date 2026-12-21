@@ -3,6 +3,10 @@ from contextlib import closing
 from datetime import datetime
 import json
 import sqlite3
+from queue import SimpleQueue
+from threading import Thread
+
+from codex_session import recovery, QuotaAccessDenied, SessionChanged, UsageUnconfirmed
 import time
 from uuid import uuid4
 
@@ -56,6 +60,7 @@ class Dashboard:
         top = tk.Frame(body, bg=LIGHT)
         top.pack(fill="x")
         self.label(top, "Queue", 17, INK, True).pack(side="left")
+        self.button(top, "Recover Codex", self.recover).pack(side="right", padx=(8, 0))
         self.button(top, "New API request", self.compose).pack(side="right")
         self.button(top, "Try demo", self.demo, True).pack(side="right", padx=8)
         self.button(top, "Providers & startup", self.settings, True).pack(side="right")
@@ -195,6 +200,79 @@ class Dashboard:
                         toggle).grid(row=9, columnspan=2, sticky="ew")
         else:
             self.label(win, "Login startup · " + state, 11, MUTED).grid(row=9, columnspan=2)
+
+    def recover(self):
+        from tkinter import filedialog
+        win = self.window("Recover a Codex thread")
+        self.label(win, "Codex thread ID", 11, INK, True).pack(anchor="w")
+        field = self.ttk.Entry(win, width=56)
+        field.pack(fill="x", pady=6)
+        field.focus_set()
+        note = self.label(win, "Choose the original trusted project folder to check the last turn "
+                          "and your account limit. No message is sent during this check.", 10, MUTED)
+        note.configure(wraplength=410, justify="left")
+        note.pack(anchor="w", pady=8)
+        results = SimpleQueue()
+
+        def check(thread, folder):
+            try:
+                results.put(recovery(thread, folder))
+            except QuotaAccessDenied:
+                results.put("Codex denied quota access. Check the signed-in CLI account.")
+            except SessionChanged:
+                results.put("Check the folder and thread. The last turn must have failed at a usage limit.")
+            except UsageUnconfirmed:
+                results.put("No confirmed future quota reset. Check usage in Codex.")
+            except (OSError, EOFError):
+                results.put("Check your native Codex installation, project folder and PATH.")
+            except Exception:
+                results.put("Could not verify the thread and quota. Nothing was scheduled.")
+
+        def poll():
+            if not win.winfo_exists():
+                return
+            if results.empty():
+                win.after(100, poll)
+                return
+            result = results.get()
+            button.configure(state="normal")
+            field.configure(state="normal")
+            if isinstance(result, str):
+                note.configure(text=result)
+                return
+            saved, due = result
+            when = datetime.fromtimestamp(due).strftime("%Y-%m-%d %H:%M:%S")
+            note.configure(text="Check complete. Choose the folder again to recheck.")
+            if not self.dialog.askyesno("Schedule one follow-up",
+                    f"Thread {saved['thread']}\nEarliest attempt: {when} local time.\n\n"
+                    "Send one text continuation when usage is available? This uses account quota. "
+                    "An active worker will pick it up automatically.", parent=win):
+                return
+            try:
+                self.queue.submit("codex-" + uuid4().hex[:12], saved, due=due)
+            except sqlite3.IntegrityError:
+                note.configure(text="This thread already has a pending job.")
+                return
+            win.destroy()
+            if not active(self.queue):
+                self.worker()
+
+        def choose():
+            thread = field.get().strip()
+            if not thread:
+                note.configure(text="Enter the saved Codex thread ID first.")
+                return
+            folder = filedialog.askdirectory(parent=win, title="Original trusted Codex project", mustexist=True)
+            if folder:
+                button.configure(state="disabled")
+                field.configure(state="disabled")
+                note.configure(text="Checking the local thread and account quota…")
+                Thread(target=check, args=(thread, folder), daemon=True).start()
+                win.after(100, poll)
+
+        button = self.button(win, "Choose folder and check", choose)
+        button.pack(anchor="e", pady=8)
+        return win
 
     def compose(self):
         win = self.window("New API request")

@@ -20,6 +20,10 @@ def check():
         try:
             ui = Dashboard(root, queue)
             root.update()
+            recovery_window = ui.recover()
+            root.update()
+            assert recovery_window.winfo_exists()
+            recovery_window.destroy()
             ui.demo()
             ui.refresh()
             root.update()

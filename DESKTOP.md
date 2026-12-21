@@ -20,6 +20,18 @@ These test builds have no publisher signature or Apple notarization. If your OS 
 
 The portable app includes Python and the three API clients. Provider credentials must be available to the worker. Apps launched from a desktop icon may lack variables you set in a terminal. Use the source installation for the shell commands in this guide. Session tools and the browser companion are separate downloads.
 
+## Recover a local Codex thread on PC
+
+Use the [latest successful development build](https://github.com/colemains/afterquota/actions/workflows/portable.yml) or install from main. RC5 predates **Recover Codex**. To download a test build, sign in to GitHub, open a successful main run and select the Windows ZIP under **Artifacts**. Check the hash in the run summary.
+
+1. On the same PC and OS profile as the original project, make sure a recent native Codex CLI is on PATH and signed in. Run `codex login status` from a terminal. A signed-in account also needs permission to read quota.
+2. When Codex stops at a usage limit, review any work already performed. Open **Recover Codex**, enter the saved thread ID, and select the original trusted project folder. No API key is needed. Do not paste tokens or chat text.
+3. AfterQuota checks that the last turn failed at a usage limit and the account has a future reset. Review the local time and confirm one text follow-up. The fixed message asks Codex to continue without repeating completed work or using tools. Use a trusted profile without side-effecting hooks.
+4. If prompted, start the worker. This processes **all due jobs** in that queue. Keep the PC awake and online. Closing the dashboard leaves the worker running. If you reboot, restart the worker or use optional login startup.
+5. After the latest exhausted window plus five seconds, the worker checks usage permission, account, folder and thread again. A changed turn or uncertain response stops for review. Check **View result** and the original thread before retrying.
+
+This is an opt-in follow-up for a local Codex thread. It does not monitor ChatGPT web or mobile sessions. Real account recovery still needs field validation.
+
 ## Install from source
 
 Clone the repository, enter the folder and use a dedicated virtual environment with Python 3.10 or newer. Keep that environment in place if you enable startup. Tk must be available to the Python interpreter. On Debian or Ubuntu, the system package is python3-tk. Run `python -m tkinter` to check for a working graphical window.

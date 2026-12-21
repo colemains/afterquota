@@ -8,6 +8,7 @@ import re
 import os
 from pathlib import Path
 import queue
+import shutil
 import subprocess
 import threading
 import time
@@ -114,12 +115,24 @@ class RPC:
 
 @contextmanager
 def connect(cwd, timeout=900):
-    proc = subprocess.Popen(["codex", "app-server", "--listen", "stdio://"],
+    binary = shutil.which("codex")
+    if not binary:
+        raise FileNotFoundError("Install Codex CLI on PATH")
+    if os.name == "nt" and binary.lower().endswith((".bat", ".cmd")):
+        # npm installs a command shim and a separate platform package.
+        vendor = Path(binary).parent / "node_modules/@openai/codex"
+        choices = list(vendor.glob("node_modules/@openai/codex-win32-*/vendor/*/codex/codex.exe"))
+        choices += list(vendor.glob("vendor/*/codex/codex.exe"))
+        if len(choices) != 1:
+            raise FileNotFoundError("A native Codex executable is required")
+        binary = str(choices[0])
+    proc = subprocess.Popen([binary, "app-server", "--listen", "stdio://"],
                             cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.DEVNULL)
+                            stderr=subprocess.DEVNULL,
+                            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         rpc = RPC(proc, timeout)
-        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev0"}})
+        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev1"}})
         rpc.send({"method": "initialized"})
         yield rpc
     finally:
@@ -142,7 +155,7 @@ def identity(limits):
     return hashlib.sha256(account.encode()).hexdigest()
 
 
-def latest(rpc, thread):
+def latest(rpc, thread, *, require_limit=False):
     turns = rpc.call("thread/turns/list", {"threadId": thread, "limit": 1,
                      "sortDirection": "desc", "itemsView": "notLoaded"})["data"]
     if not turns or not turns[0].get("id"):
@@ -150,6 +163,8 @@ def latest(rpc, thread):
     turn = turns[0]
     limited = turn["status"] == "failed" and (
         turn.get("error") or {}).get("codexErrorInfo") == "usageLimitExceeded"
+    if require_limit and not limited:
+        raise SessionChanged("The latest turn did not hit a usage limit")
     if turn["status"] != "completed" and not limited:
         raise SessionChanged("Review the last turn first")
     return turn["id"]
@@ -206,6 +221,33 @@ def quota_probe(watch=False):
             return
 
 
+def recovery(thread, folder):
+    """Prepare one follow-up only for a confirmed usage-limit failure."""
+    instruction = ("Continue the unfinished response from the previous request. "
+                   "Do not repeat completed work, invoke tools or take external actions. "
+                   "If you need tools or more information, explain what is needed.")
+    cwd = str(Path(folder).resolve(strict=True))
+    if not thread.strip() or not Path(cwd).is_dir():
+        raise ValueError
+    with connect(cwd, timeout=45) as rpc:
+        limits = rpc.call("account/rateLimits/read", {})
+        try:
+            check_usage(limits)
+        except Blocked as pause:
+            due = pause.until
+        else:
+            raise UsageUnconfirmed("No exhausted window")
+        if due <= time.time() or limits["rateLimits"].get("spendControlReached") is True:
+            raise UsageUnconfirmed
+        anchor = latest(rpc, thread, require_limit=True)
+        info = rpc.call("thread/read", {"threadId": thread, "includeTurns": False})["thread"]
+        if info["id"] != thread or not os.path.samefile(info["cwd"], cwd):
+            raise SessionChanged
+    return {"provider": "codex", "thread": thread, "anchor": anchor,
+            "account": identity(limits), "cwd": cwd, "next": instruction,
+            "require_limit": True}, due + 5
+
+
 def capture(thread, instruction):
     if not thread.strip() or not instruction.strip():
         raise ValueError("Specify a thread and instruction")
@@ -231,12 +273,12 @@ def resume(saved):
         if not saved.get("account"):
             raise UsageUnconfirmed
         check_usage(limits, saved["account"])
-        if latest(rpc, thread) != saved["anchor"]:
+        if latest(rpc, thread, require_limit=saved.get("require_limit", False)) != saved["anchor"]:
             raise SessionChanged
         info = rpc.call("thread/resume", {"threadId": thread, "excludeTurns": True,
                         "sandbox": "read-only", "approvalPolicy": "on-request"})["thread"]
         if (info["id"] != thread or not os.path.samefile(info["cwd"], saved["cwd"])
-                or latest(rpc, thread) != saved["anchor"]):
+                or latest(rpc, thread, require_limit=saved.get("require_limit", False)) != saved["anchor"]):
             raise SessionChanged
         result = rpc.call("turn/start", {
             "threadId": thread, "approvalPolicy": "on-request",

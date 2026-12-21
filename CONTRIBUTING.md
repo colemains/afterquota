@@ -32,10 +32,12 @@ Include the tested versions and any limitations in your pull request.
 With a compatible Codex binary on PATH, run the following from the repository root on Linux.
 
 ```sh
-AFTERQUOTA_TEST_CODEX=1 python -m unittest test_session.RealServer -v
+AFTERQUOTA_TEST_CODEX=1 python -m unittest test_session.RealServer test_recovery.RealCLI -v
 ```
 
 This opt-in test uses a temporary home, a temporary project and a local streaming model stub. The real app server creates and reopens a thread. Only the quota read is simulated in the RPC client. The test verifies that history reaches the second request, the earlier reset produces no request, and the same saved instruction is rejected after the thread advances. It uses no personal thread or credentials.
+
+The second test runs the installed Codex app server against a synthetic account and model on loopback. It delivers a real HTTP 429 locally, checks that the CLI records a usage-limit failure and advances the scheduler clock before resuming. It verifies the saved history and one follow-up. Neither test validates a live provider reset.
 
 ## Claude Code and Gemini CLI checks
 

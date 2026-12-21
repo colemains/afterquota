@@ -95,6 +95,22 @@ class Local(unittest.TestCase):
             ui.cancel()
         ui.refresh()
         self.assertEqual(ui.rows[0][2], "cancelled")
+        win = ui.recover()
+        entry = next(w for w in win.winfo_children() if isinstance(w, ui.ttk.Entry))
+        entry.insert(0, "thread")
+        button = next(w for w in win.winfo_children() if isinstance(w, tk.Button))
+        saved = {"provider": "codex", "thread": "thread", "next": "continue"}
+        with patch("tkinter.filedialog.askdirectory", return_value=os.getcwd()), patch(
+                "aq_desktop.recovery", return_value=(saved, time.time()+300)), patch.object(
+                ui.dialog, "askyesno", return_value=True), patch.object(ui, "worker") as worker:
+            button.invoke()
+            end = time.monotonic() + 5
+            while win.winfo_exists() and time.monotonic() < end:
+                root.update()
+                time.sleep(.02)
+            worker.assert_called_once()
+        ui.refresh()
+        self.assertEqual(ui.rows[0][1:3], ("codex", "waiting"))
         ui.settings()
         ui.compose()
         root.update()
