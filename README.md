@@ -4,13 +4,13 @@
 
 [Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**1.0.0rc4** · Python 3.10+ · SQLite 3.35+ · MIT
+**1.0.0rc5** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
 ## Desktop
 
-Install in a virtual environment and run `afterquota desktop`. Check available integrations, queue a prompt, see the next attempt in local time, cancel a waiting job or read a result. Login startup is optional. [Windows, macOS and Linux instructions](DESKTOP.md).
+[Download a portable build](https://github.com/colemains/afterquota/actions/workflows/portable.yml) for Windows, Apple silicon or Linux, or install in a virtual environment and run `afterquota desktop`. Check available integrations, queue a prompt, see the next attempt in local time, cancel a waiting job or read a result. Login startup is optional. [Windows, macOS and Linux instructions](DESKTOP.md).
 
 ## Quick start
 

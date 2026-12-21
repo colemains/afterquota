@@ -2,7 +2,21 @@
 
 Manage your own queue in a local desktop window. The app opens no listening port. Opening the window does not start a worker or change startup settings.
 
-## Install
+## Portable builds
+
+Sign in to GitHub and open the [Portable builds workflow](https://github.com/colemains/afterquota/actions/workflows/portable.yml). Select a successful main run and scroll to **Artifacts**. Downloads expire after 60 days. Compare the archive's SHA-256 with the value in the run summary before extracting.
+
+| Platform | Launch |
+| --- | --- |
+| Windows x64 | Extract the full ZIP and open AfterQuota.exe inside the AfterQuota folder. |
+| macOS on Apple silicon | Extract the Darwin ZIP and move AfterQuota.app to Applications. |
+| Linux x86-64 | Extract the tar.gz and run `./AfterQuota/AfterQuota` in a graphical session. |
+
+These test builds have no publisher signature or Apple notarization. If your OS blocks the app, use the source installation below. Keep the extracted files together and disable login startup before moving or replacing them.
+
+The portable app includes Python and the three API clients. Provider credentials must be available to the worker. Apps launched from a desktop icon may lack variables you set in a terminal. Use the source installation for the shell commands in this guide. Session tools and the browser companion are separate downloads.
+
+## Install from source
 
 Clone the repository, enter the folder and use a dedicated virtual environment with Python 3.10 or newer. Keep that environment in place if you enable startup. Tk must be available to the Python interpreter. On Debian or Ubuntu, the system package is python3-tk. Run `python -m tkinter` to check for a working graphical window.
 

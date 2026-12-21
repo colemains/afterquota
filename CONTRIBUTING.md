@@ -46,3 +46,15 @@ With Claude Code and Gemini CLI installed on PATH, run `AFTERQUOTA_TEST_CLIS=1 p
 Run `python -m unittest test_desktop -v` for isolated unit tests. Set AFTERQUOTA_TEST_LOGIN=1 after installing the package into a virtual environment to start and stop a real worker against a temporary database. The startup write test redirects the destination to a temporary folder. It does not change your login configuration.
 
 In a graphical session set AFTERQUOTA_TEST_UI=1 to exercise Tk. For the unpacked extension install Playwright and its Chromium build, then set AFTERQUOTA_TEST_CHROMIUM=1. The test uses a fresh browser profile and intercepts HTTPS navigation with offline fixtures. It checks reminder storage, cancellation and alarm delivery without signing in. See the [desktop workflow](.github/workflows/desktop.yml).
+
+## Rebuild the portable app
+
+Start in a clean checkout with an empty packages directory and a new Python 3.12 virtual environment. Run on each target OS in a graphical session.
+
+```sh
+python -m pip install -r packaging-requirements.txt
+python build_desktop.py
+python verify_desktop.py
+```
+
+The verifier extracts the archive into a temporary folder, opens the dashboard, runs a demo worker and checks each bundled API client against a local HTTP server. A second worker process must finish the saved conversation after a simulated 429. On headless Linux, use `xvfb-run -a python verify_desktop.py`. The workflow uploads only archives that pass on their target OS.

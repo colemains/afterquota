@@ -61,6 +61,8 @@ def stop_flag(queue, value=None):
 def launch_args(database, platform=None):
     platform = platform or sys.platform
     python = Path(sys.executable).absolute()
+    if getattr(sys, "frozen", False):
+        return [str(python), "--db", str(Path(database).resolve()), "worker"]
     if platform == "win32" and python.with_name("pythonw.exe").exists():
         python = python.with_name("pythonw.exe")
     return [str(python), "-I", "-m", "aq_cli", "--db", str(Path(database).resolve()), "worker"]
@@ -71,6 +73,8 @@ def start(queue):
         return False
     options = ({"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt"
                else {"start_new_session": True})
+    if getattr(sys, "frozen", False):
+        options["env"] = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
     process = subprocess.Popen(launch_args(queue.path), cwd=Path.home(), stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
     try:
