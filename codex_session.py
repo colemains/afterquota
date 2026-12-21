@@ -3,6 +3,8 @@ from collections import deque
 from contextlib import contextmanager
 import hashlib
 import json
+import math
+import re
 import os
 from pathlib import Path
 import queue
@@ -10,7 +12,7 @@ import subprocess
 import threading
 import time
 
-from afterquota import check_windows
+from afterquota import Blocked, check_windows
 from providers import Review
 
 
@@ -20,6 +22,25 @@ class SessionChanged(Review):
 
 class UsageUnconfirmed(Review):
     """The server did not authorize ordinary usage."""
+
+
+class QuotaAccessDenied(Review):
+    """The quota endpoint rejected the local credentials."""
+
+
+class QuotaUnavailable(Review):
+    """Temporary failure during a read-only quota check."""
+
+
+def quota_error(error):
+    # Never propagate server text, which may contain account or token data.
+    message = str(error.get("message", "")) if isinstance(error, dict) else ""
+    if re.search(r"\b(?:401|403|unauthorized|forbidden)\b", message, re.I):
+        return QuotaAccessDenied()
+    if re.search(r"\b(?:502 Bad Gateway|503 Service Unavailable|504 Gateway Timeout)\b",
+                 message, re.I):
+        return QuotaUnavailable()
+    return UsageUnconfirmed()
 
 
 class RPC:
@@ -67,6 +88,8 @@ class RPC:
             message = self.receive()
             if message.get("id") == self.seq:
                 if "error" in message:
+                    if method == "account/rateLimits/read":
+                        raise quota_error(message["error"])
                     raise Review("Codex rejected " + method)
                 return message["result"]
             if message.get("method") in ("item/completed", "turn/completed"):
@@ -96,7 +119,7 @@ def connect(cwd, timeout=900):
                             stderr=subprocess.DEVNULL)
     try:
         rpc = RPC(proc, timeout)
-        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc5"}})
+        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev0"}})
         rpc.send({"method": "initialized"})
         yield rpc
     finally:
@@ -114,7 +137,7 @@ def connect(cwd, timeout=900):
 
 def identity(limits):
     account = limits.get("accountId")
-    if not account:
+    if not isinstance(account, str) or not account.strip():
         raise UsageUnconfirmed("Missing account ID")
     return hashlib.sha256(account.encode()).hexdigest()
 
@@ -130,6 +153,57 @@ def latest(rpc, thread):
     if turn["status"] != "completed" and not limited:
         raise SessionChanged("Review the last turn first")
     return turn["id"]
+
+
+def check_usage(limits, account=None):
+    if not isinstance(limits, dict):
+        raise UsageUnconfirmed
+    current = identity(limits)
+    if account is not None and current != account:
+        raise SessionChanged
+    bucket = limits.get("rateLimits")
+    if not isinstance(bucket, dict):
+        raise UsageUnconfirmed
+    for key in ("primary", "secondary"):
+        window = bucket.get(key)
+        if window is None:
+            continue
+        used = window.get("usedPercent") if isinstance(window, dict) else None
+        if type(used) not in (int, float) or not 0 <= used < math.inf:
+            raise UsageUnconfirmed
+    try:
+        check_windows(bucket)
+    except Blocked as pause:
+        if pause.until > 253402300799:
+            raise UsageUnconfirmed from None
+        raise
+    except (ValueError, OverflowError):
+        raise UsageUnconfirmed from None
+    if limits.get("ordinaryUsageAllowed") is not True or bucket.get("spendControlReached") is True:
+        raise UsageUnconfirmed
+
+
+def quota_probe(watch=False):
+    """Return a status without reading a thread, redeeming credits or sending a turn."""
+    account = None
+    for attempt in range(2 if watch else 1):
+        with connect(os.getcwd(), timeout=45) as rpc:
+            limits = rpc.call("account/rateLimits/read", {})
+        try:
+            check_usage(limits, account)
+        except Blocked as pause:
+            now = time.time()
+            if pause.until <= now:
+                raise UsageUnconfirmed from None
+            yield {"status": "waiting", "reset_unix": pause.until}
+            if not watch or attempt:
+                return
+            account = identity(limits)
+            while (remaining := pause.until - time.time()) > 0:
+                time.sleep(min(remaining, 60))
+        else:
+            yield {"status": "recovered" if attempt else "available"}
+            return
 
 
 def capture(thread, instruction):
@@ -149,12 +223,14 @@ def capture(thread, instruction):
 def resume(saved):
     thread = saved["thread"]
     with connect(saved["cwd"]) as rpc:
-        limits = rpc.call("account/rateLimits/read", {})
-        if identity(limits) != saved["account"]:
-            raise SessionChanged
-        check_windows(limits["rateLimits"])
-        if limits.get("ordinaryUsageAllowed") is not True:
+        try:
+            limits = rpc.call("account/rateLimits/read", {})
+        except (QuotaUnavailable, TimeoutError):
+            # Only this read is safe to repeat. Never retry a started turn.
+            raise Blocked(time.time() + 60) from None
+        if not saved.get("account"):
             raise UsageUnconfirmed
+        check_usage(limits, saved["account"])
         if latest(rpc, thread) != saved["anchor"]:
             raise SessionChanged
         info = rpc.call("thread/resume", {"threadId": thread, "excludeTurns": True,

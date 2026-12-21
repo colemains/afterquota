@@ -4,7 +4,7 @@
 
 [Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**1.0.0rc5** · Python 3.10+ · SQLite 3.35+ · MIT
+**Desktop RC5 · Source 1.0.0rc6.dev0** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
@@ -93,6 +93,31 @@ JSON
 
 **Experimental · local Codex only.** Use a trusted project with a saved Codex thread. Install the CLI with `python -m pip install .` and have a recent signed-in `codex` executable on PATH. The app server must expose accountId and ordinaryUsageAllowed in account/rateLimits/read. No API key is needed for this path.
 
+### Check quota without sending a prompt
+
+Install from the main branch for this command. The RC5 downloads predate it.
+
+```sh
+afterquota codex-check
+afterquota codex-check --watch
+```
+
+The first command makes one read. With `--watch`, if a window is exhausted, the process stays open until the latest reported reset and checks once more. Keep it running. Ctrl+C stops the check. It does not create a queue, open a thread or submit a turn. Only a status and, when waiting, a Unix reset time are printed.
+
+| Status | Meaning |
+| --- | --- |
+| `available` | The first read allowed ordinary usage. No reset was observed. |
+| `waiting` | At least one window is full. The reset time is an estimate. |
+| `recovered` | The same account went from exhausted to permitted after the reported reset. This checks quota only. |
+| `access_denied` | Check the signed-in Codex account and its permission to read usage. Waiting for a reset cannot fix authentication. |
+| `temporarily_unavailable` | The quota read timed out or the service reported a temporary failure. |
+| `local_server_unavailable` | Check the Codex installation and whether its local profile is writable. |
+| `account_changed` or `unconfirmed` | Verify the account and usage permissions before continuing. |
+
+Exit codes are 0 for available or recovered, 2 for still waiting and 1 for a failed check.
+
+### Queue a follow-up
+
 From the original project directory, substitute the actual thread ID for THREAD_ID. Confirm what the previous turn finished before queueing one specific read-only follow-up.
 
 ```sh
@@ -104,6 +129,7 @@ Inspect with `afterquota list`, cancel while waiting with `afterquota cancel fin
 
 1. Submission records the thread, current directory, account fingerprint, latest turn ID and your instruction. The latest turn must be completed or explicitly failed with usageLimitExceeded.
 2. The worker reads fresh quota windows. If usage is exhausted it waits for the latest applicable reset. It sends no prompt during this wait. If already available, it can proceed immediately. Use `--at` to delay the first attempt.
+   A timeout or recognized 502, 503 or 504 during the initial quota read schedules a new check after 60 seconds. Each check counts toward the four-attempt limit. An authorization failure goes to review immediately.
 3. The worker requires affirmative usage permission, checks the latest turn before and after reopening the thread, and requests a read-only sandbox with shell network access disabled. It grants no interactive approvals.
 4. If another turn appeared, account identity changed, approval is required or a result is ambiguous, inspect the session before starting another job. The worker never automatically repeats a started turn after an uncertain outcome.
 

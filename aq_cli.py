@@ -13,7 +13,8 @@ import native_cli
 from aq_runtime import active, lease, providers, stop_flag
 from aq_startup import startup
 from afterquota import Queue, Blocked
-from codex_session import capture, resume
+from codex_session import (QuotaAccessDenied, QuotaUnavailable, SessionChanged,
+                           capture, quota_probe, resume)
 from providers import Review
 from chat_sdk import chat_step, validate, KEYS
 
@@ -81,6 +82,25 @@ def serve(queue, once):
             time.sleep(1)
 
 
+def codex_check(watch):
+    try:
+        for result in quota_probe(watch):
+            print(json.dumps(result), flush=True)
+        return 0 if result["status"] != "waiting" else 2
+    except QuotaAccessDenied:
+        status = "access_denied"
+    except (QuotaUnavailable, TimeoutError):
+        status = "temporarily_unavailable"
+    except SessionChanged:
+        status = "account_changed"
+    except (EOFError, OSError):
+        status = "local_server_unavailable"
+    except (Review, KeyError, ValueError, TypeError):
+        status = "unconfirmed"
+    print(json.dumps({"status": status}), flush=True)
+    return 1
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="afterquota")
     parser.add_argument("--db", type=Path, default=Path.home()/".afterquota"/"queue.db")
@@ -92,6 +112,8 @@ def main(argv=None):
     submit.add_argument("--at", type=timestamp, default=0)
     submit.add_argument("--history", action="store_true")
     submit.add_argument("--cap", type=int, default=4)
+    probe = commands.add_parser("codex-check", help="Check quota without opening a thread")
+    probe.add_argument("--watch", action="store_true", help="Recheck once after an observed reset")
     codex = commands.add_parser("codex", help="Queue a follow-up on a saved local thread")
     codex.add_argument("id")
     codex.add_argument("thread")
@@ -113,6 +135,8 @@ def main(argv=None):
     for name in ("result", "cancel"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args(argv)
+    if args.action == "codex-check":
+        return codex_check(args.watch)
     args.db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with closing(os.fdopen(os.open(args.db, os.O_CREAT | os.O_RDWR, 0o600), "rb")):
         pass
