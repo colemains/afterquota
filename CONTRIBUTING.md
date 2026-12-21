@@ -36,3 +36,7 @@ AFTERQUOTA_TEST_CODEX=1 python -m unittest test_session.RealServer -v
 ```
 
 This opt-in test uses a temporary home, a temporary project and a local streaming model stub. The real app server creates and reopens a thread. Only the quota read is simulated in the RPC client. The test verifies that history reaches the second request, the earlier reset produces no request, and the same saved instruction is rejected after the thread advances. It uses no personal thread or credentials.
+
+## Claude Code and Gemini CLI checks
+
+With Claude Code and Gemini CLI installed on PATH, run `AFTERQUOTA_TEST_CLIS=1 python -m unittest test_native.InstalledTools -v` on Linux. The test creates a disposable home and an empty project, configures a local test endpoint with dummy API keys and grants Gemini trust only for that temporary project in the temporary profile. It creates and reopens a session with each real CLI. The Claude hook test supplies simulated events. Third-party CLI software may make unrelated background network requests. No live quota is required.

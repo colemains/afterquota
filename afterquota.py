@@ -57,8 +57,11 @@ class Queue:
         with closing(sqlite3.connect(self.path)) as db, db:
             db.execute("INSERT INTO jobs VALUES (?,?,'waiting',?,0,?,NULL)",
                        (key, json.dumps(checkpoint), due, cap))
-            if isinstance(checkpoint, dict) and checkpoint.get("provider") == "codex":
-                db.execute("INSERT INTO thread_claims VALUES (?,?)", (checkpoint["thread"], key))
+            provider = checkpoint.get("provider") if isinstance(checkpoint, dict) else None
+            if provider in ("codex", "claude-code", "gemini-cli", "antigravity"):
+                thread = checkpoint["thread"]
+                claim = thread if provider == "codex" else f"{provider}:{thread}"
+                db.execute("INSERT INTO thread_claims VALUES (?,?)", (claim, key))
 
     def get(self, key):
         return self.execute("SELECT * FROM jobs WHERE id=?", key)

@@ -2,9 +2,9 @@
 
 **Queue a chat turn once. Resume it when the provider says to try again.**
 
-[Quick start](#quick-start) · [Provider support](#provider-support) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
+[Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**1.0.0rc2** · Python 3.10+ · SQLite 3.35+ · MIT
+**1.0.0rc3** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
@@ -35,10 +35,15 @@ Run `python demo_api.py` for three simulated services over loopback. Each reject
 | Anthropic Claude Messages | Text and submitted history | rate_limit_error + Retry-After |
 | Google Gemini generateContent | Text and submitted history | RESOURCE_EXHAUSTED + RetryInfo or Retry-After |
 | Codex app-server | Follow-up on a stored local thread | Latest exhausted window, then fresh usage permission |
+| [Claude Code](SESSIONS.md) | One restricted text follow-up | Explicit time or optional StopFailure + status line |
+| [Gemini CLI](SESSIONS.md) | One plan-mode follow-up | Explicit time, eligible accounts only |
+| [Antigravity CLI](SESSIONS.md) | Experimental conversation follow-up | Explicit time, simulated protocol tests |
 | Other JSON APIs | Your callback | Opt-in HTTP 429 + Retry-After or explicit Unix timestamp |
 | ChatGPT, Claude.ai, Gemini web | Reopens one saved URL in a background tab | Time you choose in the [extension](extension/) |
 
 The first three integrations use official SDKs. API keys and billing are separate from signing in to a chat website. The browser companion never sends a prompt. A host must record unfinished work before AfterQuota can resume it. No automatic recovery of interrupted streams, partially completed tool calls or hidden conversation state.
+
+**Using an existing coding session?** See [local session setup](SESSIONS.md) for CLI examples, automatic Claude Code scheduling and limitations. Codex has a [separate account-aware workflow](#continue-a-local-codex-thread).
 
 ## Run the worker
 
@@ -133,7 +138,7 @@ The default database at `~/.afterquota/queue.db` holds plaintext prompts and res
 
 ## Verification
 
-The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Browser tests mock Chrome APIs. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Antigravity and browser tests use simulated events. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
 ## Related projects
 

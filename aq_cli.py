@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import time
 
+import native_cli
 from afterquota import Queue, Blocked
 from codex_session import capture, resume
 from providers import Review
@@ -29,6 +30,8 @@ def dispatch(key, saved):
         return "Resumed the saved step."
     if saved.get("provider") == "codex":
         return resume(saved)
+    if saved.get("provider") in native_cli.TOOLS:
+        return native_cli.resume(saved)
     return chat_step(key, saved)
 
 
@@ -82,6 +85,13 @@ def main(argv=None):
     codex.add_argument("id")
     codex.add_argument("thread")
     codex.add_argument("--at", type=timestamp, default=0)
+    native = commands.add_parser("resume", help="Schedule one local CLI follow-up")
+    native.add_argument("id")
+    native.add_argument("tool", choices=native_cli.TOOLS)
+    native.add_argument("thread")
+    native.add_argument("--at", required=True, type=timestamp)
+    commands.add_parser("claude-status", help="Read a Claude Code status line from stdin")
+    commands.add_parser("claude-failure", help="Read a Claude Code StopFailure hook from stdin")
     commands.add_parser("demo").add_argument("id")
     commands.add_parser("worker").add_argument("--once", action="store_true")
     commands.add_parser("list")
@@ -92,6 +102,16 @@ def main(argv=None):
     with closing(os.fdopen(os.open(args.db, os.O_CREAT | os.O_RDWR, 0o600), "rb")):
         pass
     queue = Queue(args.db)
+    if args.action in ("claude-status", "claude-failure"):
+        from claude_hooks import observe
+        event = json.load(sys.stdin)
+        key = observe(queue, args.action, event)
+        if args.action == "claude-status":
+            job = queue.get("claude-" + event.get("session_id", ""))
+            print("AfterQuota " + (job["state"] if job else "ready"))
+        elif key:
+            print("Queued " + key, file=sys.stderr)
+        return 0
     if args.action == "worker":
         return worker(queue, args.once)
     if args.action == "list":
@@ -109,6 +129,11 @@ def main(argv=None):
     elif args.action == "codex":
         saved = capture(args.thread, sys.stdin.read())
         queue.submit(args.id, saved, due=args.at)
+    elif args.action == "resume":
+        if args.at <= time.time():
+            parser.error("--at must specify a future reset with timezone")
+        saved = native_cli.capture(args.tool, args.thread, sys.stdin.read())
+        queue.submit(args.id, saved, due=args.at, cap=1)
     elif args.action == "demo":
         queue.submit(args.id, {"provider": "demo", "reset": time.time()+3})
     elif args.action == "cancel" and not queue.cancel(args.id):
