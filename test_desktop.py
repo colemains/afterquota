@@ -109,10 +109,11 @@ class Browser(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, sync_playwright() as p:
             context = p.chromium.launch_persistent_context(
                 tmp, channel="chromium", headless=True, args=[
+                    "--disable-background-networking", "--no-proxy-server",
+                    "--host-resolver-rules=MAP * ~NOTFOUND",
                     f"--disable-extensions-except={extension}", f"--load-extension={extension}"])
             try:
-                context.route("https://**", lambda route: route.fulfill(
-                    body="<title>Offline fixture</title>", content_type="text/html"))
+                context.set_offline(True)
                 worker = (context.service_workers or [context.wait_for_event("serviceworker")])[0]
                 page = context.new_page()
                 page.goto(worker.url.rsplit("/", 1)[0] + "/popup.html")
@@ -128,12 +129,25 @@ class Browser(unittest.TestCase):
                     page.locator("#cancel").click()
                     page.get_by_text("One scheduled chat", exact=False).wait_for()
                     self.assertFalse(page.evaluate(send, {"type": "read"}).get("job"))
+                # Chromium can start extension-created navigations before Playwright
+                # installs page routes. Record the requested URL at the API boundary
+                # and open a real tab with the packaged, offline popup instead.
+                worker.evaluate("""() => {
+                    const create = chrome.tabs.create.bind(chrome.tabs);
+                    globalThis.requestedTabs = [];
+                    chrome.tabs.create = options => {
+                        requestedTabs.push(options);
+                        return create({...options, url: chrome.runtime.getURL("popup.html#fixture")});
+                    };
+                }""")
                 with context.expect_page(timeout=45000) as opened:
                     event["when"] = int(time.time()*1000)+2000
                     page.evaluate(send, event)
                 returned = opened.value
-                returned.wait_for_url("https://chatgpt.com/c/demo")
-                self.assertEqual(returned.title(), "Offline fixture")
+                returned.wait_for_url(page.url + "#fixture")
+                self.assertEqual(returned.title(), "AfterQuota")
+                self.assertEqual(worker.evaluate("globalThis.requestedTabs"),
+                                 [{"url": "https://chatgpt.com/c/demo", "active": False}])
                 self.assertFalse(page.evaluate(send, {"type": "read"}).get("job"))
             finally:
                 context.close()
