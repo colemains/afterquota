@@ -112,6 +112,13 @@ def main(argv=None):
     submit.add_argument("--at", type=timestamp, default=0)
     submit.add_argument("--history", action="store_true")
     submit.add_argument("--cap", type=int, default=4)
+    watch = commands.add_parser("codex-watch", help="Resume one new limit failure in this trusted folder")
+    watch.add_argument("--hours", type=int, choices=range(1, 25), default=8, metavar="1-24")
+    watch.add_argument("--allow-followup", action="store_true", required=True,
+                       help="Allow one automatic text turn after reset. Uses account quota.")
+    trial = commands.add_parser("claude-test", help="Test Claude Code conversation continuity")
+    trial.add_argument("--allow-two-turns", action="store_true", required=True,
+                       help="Send two live Claude Code prompts. Charges may apply.")
     probe = commands.add_parser("codex-check", help="Check quota without opening a thread")
     probe.add_argument("--watch", action="store_true", help="Recheck once after an observed reset")
     codex = commands.add_parser("codex", help="Queue a follow-up on a saved local thread")
@@ -135,12 +142,27 @@ def main(argv=None):
     for name in ("result", "cancel"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args(argv)
+    if args.action == "claude-test":
+        return native_cli.claude_test()
     if args.action == "codex-check":
         return codex_check(args.watch)
     args.db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     with closing(os.fdopen(os.open(args.db, os.O_CREAT | os.O_RDWR, 0o600), "rb")):
         pass
     queue = Queue(args.db)
+    if args.action == "codex-watch":
+        from project_watch import watch
+        try:
+            return watch(queue, args.hours, report)
+        except KeyboardInterrupt:
+            print("Watch stopped. Check afterquota list for pending jobs.")
+            return 1
+        except QuotaAccessDenied:
+            print("Codex denied quota access. Check codex login status.", file=sys.stderr)
+            return 1
+        except SessionChanged:
+            print("Session changed or ambiguous. Inspect the project in Codex.", file=sys.stderr)
+            return 1
     if args.action == "desktop":
         from aq_desktop import open_dashboard
         return open_dashboard(queue)

@@ -121,7 +121,13 @@ class RealCLI(unittest.TestCase):
             server.full = True
             with self.assertRaises(Review):
                 ask("Improve the draft")
+        from project_watch import detect
+        with connect(tmp, timeout=40) as reader:
+            match = detect(reader, tmp, server.reset - 70)
+        self.assertIsNotNone(match)
+        self.assertEqual(match[0], thread)
         saved, due = recovery(thread, tmp)
+        self.assertEqual(match[1], saved["anchor"])
         self.assertEqual(due, server.reset + 5)
         jobs = Queue(Path(tmp) / "jobs.db")
         jobs.submit("retry", saved, due=due)

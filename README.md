@@ -4,7 +4,7 @@
 
 [Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**Desktop RC5 · Source 1.0.0rc6.dev1** · Python 3.10+ · SQLite 3.35+ · MIT
+**Desktop RC5 · Source 1.0.0rc6.dev2** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
@@ -12,7 +12,7 @@ A long wait should survive a reboot. AfterQuota records an unfinished text reque
 
 [Download a portable build](https://github.com/colemains/afterquota/releases/tag/v1.0.0-rc.5) for Windows, Apple silicon or Linux, or install in a virtual environment and run `afterquota desktop`. Check available integrations, queue a prompt, see the next attempt in local time, cancel a waiting job or read a result. Login startup is optional. [Windows, macOS and Linux instructions](DESKTOP.md).
 
-**Testing on PC?** [Recover a local Codex thread](DESKTOP.md#recover-a-local-codex-thread-on-pc) in the development build. Select the failed thread and original folder to schedule one continuation at reset.
+**Testing on PC?** [Watch a trusted Codex folder](#watch-for-the-next-interruption) or [test Claude Code](SESSIONS.md#check-claude-code-continuity) from the source install. [Recover a local Codex thread](DESKTOP.md#recover-a-local-codex-thread-on-pc) in the development build. Manual recovery is also available for an existing failure.
 
 ## Quick start
 
@@ -93,7 +93,24 @@ JSON
 
 ## Continue a local Codex thread
 
-**Experimental · local Codex only.** Use a trusted project with a saved Codex thread. Install the CLI with `python -m pip install .` and have a recent signed-in `codex` executable on PATH. The app server must expose accountId and ordinaryUsageAllowed in account/rateLimits/read. No API key is needed for this path.
+**Experimental · local Codex only.** Use a trusted project with a saved Codex thread. Install the CLI with `python -m pip install .` and have a recent signed-in Codex CLI. The app server must expose accountId and ordinaryUsageAllowed in account/rateLimits/read. No API key is needed for this path.
+
+### Watch for the next interruption
+
+Install from main, open a terminal in the **specific trusted project** you use with Codex and run this command before starting work. Keep the terminal open and the machine awake. Run Codex in a second terminal.
+
+```sh
+afterquota codex-watch --allow-followup
+```
+
+This opts into one automatic text follow-up, which uses account quota. The monitor checks the project's local Codex threads once per minute for eight hours. Set `--hours 1` through `--hours 24` to change the detection period. A queued job can wait longer than that for a weekly reset. No separate worker is required while the monitor runs.
+
+- Only a new final turn marked `usageLimitExceeded` with a completion timestamp after arming is eligible. A changed account, multiple candidate threads or more than 50 recent threads requires review. Keep the original client from auto-resuming independently.
+- The watcher requests metadata for the exact folder. It checks the latest turn without requesting message items. The queue saves a fixed continuation instruction and session references. It does not scan web chats.
+- The worker checks the latest exhausted reset, waits five extra seconds and rechecks permission, folder and the failed turn before sending. It asks for text only and uses a read-only sandbox. Use a profile without side-effecting hooks. This cannot guarantee exactly-once delivery across independent clients.
+- Ctrl+C stops detection and tries to cancel a still-waiting job. Abruptly closing the terminal can leave a job queued. Use `afterquota list`, `afterquota cancel JOB_ID` or `afterquota result JOB_ID`. A general worker can process queued jobs, including after a restart.
+
+On Windows, AfterQuota also checks the user WinGet links directory, the native x64 or ARM64 Codex WinGet package and the user-local bin directory. The dashboard and worker use the same lookup. This does not change your system PATH. Run `afterquota doctor` to check discovery.
 
 ### Check quota without sending a prompt
 
@@ -135,7 +152,7 @@ Inspect with `afterquota list`, cancel while waiting with `afterquota cancel fin
 3. The worker requires affirmative usage permission, checks the latest turn before and after reopening the thread, and requests a read-only sandbox with shell network access disabled. It grants no interactive approvals.
 4. If another turn appeared, account identity changed, approval is required or a result is ambiguous, inspect the session before starting another job. The worker never automatically repeats a started turn after an uncertain outcome.
 
-The local Codex configuration can still enable external tools or hooks. Use a trusted profile without side-effecting integrations. The thread check is not an atomic lock against other clients. The queue allows one pending job per Codex thread in the same database. A crash can leave a running claim. Reconcile with the original thread before using a fresh database. No paid resets are redeemed. The worker never scans unrelated threads or watches web chats.
+The local Codex configuration can still enable external tools or hooks. Use a trusted profile without side-effecting integrations. The thread check is not an atomic lock against other clients. The queue allows one pending job per Codex thread in the same database. A crash can leave a running claim. Reconcile with the original thread before using a fresh database. No paid resets are redeemed. The worker checks the selected thread. Project monitoring requires a separate opt-in.
 
 ## Embed in Python
 

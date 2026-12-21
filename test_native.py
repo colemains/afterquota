@@ -113,6 +113,8 @@ class LocalAPI(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
+        if b"Remember 0123456789ab in this chat" in body:
+            text = "0123456789ab" if b"code I asked you to remember" in body else "READY"
         if "messages" in self.path:
             message = dict(type="message", id="msg_1", role="assistant", content=[],
                            model="claude-sonnet-4-6", stop_reason=None,
@@ -141,6 +143,9 @@ class InstalledTools(unittest.TestCase):
 
     def test_claude_hooks(self):
         self.exercise("claude-code", "claude", hooks=True)
+
+    def test_claude_trial(self):
+        self.exercise("claude-code", "claude", hooks="trial")
 
     def test_gemini(self):
         self.exercise("gemini-cli", "gemini")
@@ -174,6 +179,11 @@ class InstalledTools(unittest.TestCase):
 
     def roundtrip(self, tool, binary, server, hooks):
         thread = str(uuid4())
+        if hooks == "trial":
+            with patch("secrets.token_hex", return_value="0123456789ab"):
+                self.assertEqual(main(["claude-test", "--allow-two-turns"]), 0)
+            self.assertEqual(sum(b"code I asked you to remember" in call for call in server.calls), 1)
+            return
         args, text = command(tool, thread, "AQ-first-request")
         args[args.index("--resume")] = "--session-id"
         subprocess.run([binary, *args], input=text, text=True, capture_output=True,

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "afterquota"
-version = "1.0.0rc6.dev1"
+version = "1.0.0rc6.dev2"
 description = "Resume queued AI chat turns after explicit quota resets"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -25,4 +25,4 @@ all = ["openai>=2,<4", "anthropic>=0.70,<3", "google-genai>=1.50,<4"]
 afterquota = "aq_cli:entry"
 
 [tool.setuptools]
-py-modules = ["afterquota", "providers", "chat_sdk", "aq_cli", "codex_adapter", "codex_session", "native_cli", "claude_hooks", "aq_runtime", "aq_startup", "aq_desktop"]
+py-modules = ["cli_paths", "project_watch", "afterquota", "providers", "chat_sdk", "aq_cli", "codex_adapter", "codex_session", "native_cli", "claude_hooks", "aq_runtime", "aq_startup", "aq_desktop"]

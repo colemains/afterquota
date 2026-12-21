@@ -8,7 +8,7 @@ import re
 import os
 from pathlib import Path
 import queue
-import shutil
+from cli_paths import locate
 import subprocess
 import threading
 import time
@@ -115,24 +115,16 @@ class RPC:
 
 @contextmanager
 def connect(cwd, timeout=900):
-    binary = shutil.which("codex")
+    binary = locate("codex")
     if not binary:
         raise FileNotFoundError("Install Codex CLI on PATH")
-    if os.name == "nt" and binary.lower().endswith((".bat", ".cmd")):
-        # npm installs a command shim and a separate platform package.
-        vendor = Path(binary).parent / "node_modules/@openai/codex"
-        choices = list(vendor.glob("node_modules/@openai/codex-win32-*/vendor/*/codex/codex.exe"))
-        choices += list(vendor.glob("vendor/*/codex/codex.exe"))
-        if len(choices) != 1:
-            raise FileNotFoundError("A native Codex executable is required")
-        binary = str(choices[0])
     proc = subprocess.Popen([binary, "app-server", "--listen", "stdio://"],
                             cwd=cwd, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.DEVNULL,
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         rpc = RPC(proc, timeout)
-        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev1"}})
+        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev2"}})
         rpc.send({"method": "initialized"})
         yield rpc
     finally:

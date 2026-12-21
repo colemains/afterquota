@@ -24,7 +24,7 @@ The portable app includes Python and the three API clients. Provider credentials
 
 Use the [latest successful development build](https://github.com/colemains/afterquota/actions/workflows/portable.yml) or install from main. RC5 predates **Recover Codex**. To download a test build, sign in to GitHub, open a successful main run and select the Windows ZIP under **Artifacts**. Check the hash in the run summary.
 
-1. On the same PC and OS profile as the original project, make sure a recent native Codex CLI is on PATH and signed in. Run `codex login status` from a terminal. A signed-in account also needs permission to read quota.
+1. On the same PC and OS profile as the original project, make sure a recent native Codex CLI is installed and signed in. Source builds can find the per-user WinGet package even when PowerShell cannot resolve `codex`. Use `afterquota doctor` and `afterquota codex-check` to check access. A signed-in account also needs permission to read quota.
 2. When Codex stops at a usage limit, review any work already performed. Open **Recover Codex**, enter the saved thread ID, and select the original trusted project folder. No API key is needed. Do not paste tokens or chat text.
 3. AfterQuota checks that the last turn failed at a usage limit and the account has a future reset. Review the local time and confirm one text follow-up. The fixed message asks Codex to continue without repeating completed work or using tools. Use a trusted profile without side-effecting hooks.
 4. If prompted, start the worker. This processes **all due jobs** in that queue. Keep the PC awake and online. Closing the dashboard leaves the worker running. If you reboot, restart the worker or use optional login startup.

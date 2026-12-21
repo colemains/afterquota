@@ -3,7 +3,7 @@ from contextlib import closing, contextmanager
 from importlib.metadata import PackageNotFoundError, version
 import os
 from pathlib import Path
-import shutil
+from cli_paths import locate
 import sqlite3
 import subprocess
 import sys
@@ -24,7 +24,7 @@ def providers():
         yield name, ("Install " + package if not installed else
                      f"SDK {installed} · key present" if os.getenv(key) else "Set " + key)
     for name, binary in {"codex": "codex", **TOOLS}.items():
-        path = shutil.which(binary)
+        path = locate(binary)
         yield name, ("Not found" if not path else
                      "Use native CLI or WSL" if path.lower().endswith((".cmd", ".bat"))
                      else "CLI found")

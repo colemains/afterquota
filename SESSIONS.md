@@ -26,6 +26,16 @@ Inspect with `afterquota list`, cancel while queued with `afterquota cancel draf
 
 Claude Code and Gemini CLI require compatible local JSONL session layouts. Their saved transcript hashes are checked again when the job is due. Changes, even benign edits to the transcript, can stop a job. This is a local check and cannot lock another client or detect every account switch. Windows command wrappers are unsupported. Use native executables or WSL. Never schedule a follow-up with untrusted project settings, permissive tool rules or side-effecting hooks.
 
+## Check Claude Code continuity
+
+From a source installation, first run `afterquota doctor`. Detection confirms only that a binary exists. On Windows the resolver also looks in the user-local bin directory and WinGet links. Use a trusted Claude profile. Check billing and account settings first.
+
+```sh
+afterquota claude-test --allow-two-turns
+```
+
+This sends **two live prompts** using the configured Claude Code account. It may consume subscription usage or incur charges. It creates a temporary project, asks Claude to remember a random value, then schedules a single follow-up after ten seconds. A pass requires the matching session and value. It requests restricted mode without built-in tools or MCP. It does not share your AfterQuota queue or change hooks. Claude Code may keep its own session history. This tests continuity only. To test a subscription reset, use the hooks below when a limit occurs naturally.
+
 ## Optional automatic Claude Code follow-up
 
 Claude Code can report both a [StopFailure event](https://code.claude.com/docs/en/hooks) and [status line rate limits](https://code.claude.com/docs/en/statusline). Enable this only where you want an unattended text continuation. It sends one fixed instruction asking the model to finish the incomplete response without taking external actions. It may consume quota or incur charges.

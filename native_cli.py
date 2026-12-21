@@ -3,7 +3,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import shutil
+from cli_paths import locate
 import subprocess
 from uuid import UUID
 
@@ -53,7 +53,7 @@ def transcript(tool, thread, cwd):
 
 
 def executable(tool):
-    path = shutil.which(TOOLS[tool])
+    path = locate(TOOLS[tool])
     if not path or not os.path.isabs(path):
         raise FileNotFoundError(TOOLS[tool])
     if path.lower().endswith((".bat", ".cmd")):
@@ -125,3 +125,40 @@ def resume(saved):
     if result.returncode:
         raise Review("Inspect the local CLI before resubmitting")
     return answer(tool, thread, result.stdout)
+
+
+def claude_test():
+    """Make two explicitly requested text calls in a temporary project."""
+    import secrets
+    import tempfile
+    import time
+    from uuid import uuid4
+    from afterquota import Queue
+
+    tool = "claude-code"
+    thread = str(uuid4())
+    code = secrets.token_hex(6)
+    program = executable(tool)
+    args, prompt = command(tool, thread, f"Remember {code} in this chat. Reply only READY.")
+    args[args.index("--resume")] = "--session-id"
+    with tempfile.TemporaryDirectory(prefix="AfterQuota-Claude-") as folder:
+        result = subprocess.run([program, *args], cwd=folder, input=prompt, encoding="utf-8",
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                timeout=180, shell=False)
+        if result.returncode or answer(tool, thread, result.stdout).strip() != "READY":
+            raise Review("First reply failed")
+        saved = dict(provider=tool, thread=thread, cwd=str(Path(folder).resolve()),
+                     home=str(Path.home()), executable=program, anchor=transcript(tool, thread, folder),
+                     next="Reply only with the code I asked you to remember.")
+        queue = Queue(Path(folder) / "check.db")
+        queue.submit("check", saved, due=time.time()+10, cap=1)
+        print("First reply confirmed. Waiting ten seconds.", flush=True)
+        while True:
+            row = queue.tick(lambda _, data: resume(data))
+            if row:
+                break
+            time.sleep(.5)
+        if row["answer"].strip() != code or row["attempts"] != 1:
+            raise Review("Conversation history not confirmed")
+        print("PASS Claude Code resumed once with matching context.")
+        return 0

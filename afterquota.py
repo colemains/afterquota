@@ -70,11 +70,12 @@ class Queue:
         return bool(self.execute("""UPDATE jobs SET state='cancelled'
             WHERE id=? AND state='waiting' RETURNING id""", key))
 
-    def tick(self, step):
+    def tick(self, step, *, only=None):
         """Atomically claim at most one due step. Return None when idle."""
         job = self.execute("""UPDATE jobs SET state='running', attempts=attempts+1
             WHERE id=(SELECT id FROM jobs WHERE state='waiting' AND due<=?
-            ORDER BY due,rowid LIMIT 1) RETURNING *""", self.clock())
+            AND (? IS NULL OR id=?) ORDER BY due,rowid LIMIT 1) RETURNING *""",
+            self.clock(), only, only)
         if not job:
             return None
         key = job["id"]
