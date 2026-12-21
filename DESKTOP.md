@@ -4,7 +4,11 @@ Manage your own queue in a local desktop window. The app opens no listening port
 
 ## Portable builds
 
-Sign in to GitHub and open the [Portable builds workflow](https://github.com/colemains/afterquota/actions/workflows/portable.yml). Select a successful main run and scroll to **Artifacts**. Downloads expire after 60 days. Compare the archive's SHA-256 with the value in the run summary before extracting.
+Open the [RC5 release](https://github.com/colemains/afterquota/releases/tag/v1.0.0-rc.5) and download the archive for your platform under **Assets**. The source archives do not include the app. Compare your download with `SHA256SUMS.txt` from the same release.
+
+- Windows PowerShell — run `Get-FileHash .\AfterQuota-1.0.0rc5-Windows-AMD64.zip`.
+- macOS — run `shasum -a 256 AfterQuota-1.0.0rc5-Darwin-arm64.zip`.
+- Linux — run `sha256sum AfterQuota-1.0.0rc5-Linux-x86_64.tar.gz`.
 
 | Platform | Launch |
 | --- | --- |
