@@ -28,12 +28,17 @@ def detect(rpc, folder, since):
     return matches[0] if matches else None
 
 
-def arm(jobs, folder, account, match):
+def prepare(folder, account, match):
     thread, turn = match
     saved, due = recovery(thread, folder)
     if saved["account"] != account or saved["anchor"] != turn:
         raise SessionChanged("Session changed while checking quota")
     key = "watch-" + hashlib.sha256((thread + ":" + turn).encode()).hexdigest()[:24]
+    return key, saved, due
+
+
+def arm(jobs, folder, account, match):
+    key, saved, due = prepare(folder, account, match)
     jobs.submit(key, saved, due=due)
     return key
 

@@ -117,6 +117,10 @@ def main(argv=None):
     watch.add_argument("--hours", type=int, choices=range(1, 25), default=8, metavar="1-24")
     watch.add_argument("--allow-followup", action="store_true", required=True,
                        help="Allow one automatic text turn after reset. Uses account quota.")
+    commands.add_parser("google-check", help="Check Antigravity sign-in without sending prompts")
+    google = commands.add_parser("google-test", help="Test Antigravity conversation continuity")
+    google.add_argument("--allow-two-turns", action="store_true", required=True,
+                        help="Send two live Google prompts. Charges may apply.")
     commands.add_parser("claude-check", help="Check Claude Code login without sending prompts")
     trial = commands.add_parser("claude-test", help="Test Claude Code conversation continuity")
     trial.add_argument("--allow-two-turns", action="store_true", required=True,
@@ -144,6 +148,18 @@ def main(argv=None):
     for name in ("result", "cancel"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args(argv)
+    if args.action in ("google-check", "google-test"):
+        try:
+            if args.action == "google-check":
+                native_cli.google_check()
+                print("Antigravity reports signed in. No prompts sent.")
+                return 0
+            return native_cli.google_test()
+        except native_cli.GoogleCheckFailed as error:
+            print(str(error), file=sys.stderr)
+        except (Review, ValueError, OSError, TypeError, AttributeError, KeyError, subprocess.TimeoutExpired):
+            print("Unable to verify the Google session. Inspect it before retrying.", file=sys.stderr)
+        return 1
     if args.action in ("claude-check", "claude-test"):
         try:
             if args.action == "claude-check":

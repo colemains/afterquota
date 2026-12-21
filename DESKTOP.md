@@ -20,6 +20,17 @@ These test builds have no publisher signature or Apple notarization. If your OS 
 
 The portable app includes Python and the three API clients. Provider credentials must be available to the worker. Apps launched from a desktop icon may lack variables you set in a terminal. Use the source installation for the shell commands in this guide. Session tools and the browser companion are separate downloads.
 
+## Watch a Codex project
+
+With RC7 installed from source, open **Providers & startup**. Check Codex quota or verify Claude Code and Antigravity sign-in without sending prompts. On Windows the app also looks for `agy.exe` in `%LOCALAPPDATA%\agy\bin`.
+
+1. Review pending jobs and start the worker. It processes all due jobs in this queue.
+2. Choose **Watch Codex**, select one trusted project folder and approve one text follow-up. Wait for the watching message before working in that exact folder.
+3. Keep the dashboard open and the PC awake. Detection runs roughly once a minute for up to eight hours. One new confirmed usage-limit failure can queue a follow-up for the reported reset. Ambiguous activity stops detection.
+4. Once queued, keep the worker running through the reset. **Stop watching** ends detection only. Cancel a waiting job separately in the queue.
+
+For an interruption that already happened, use **Recover Codex**.
+
 ## Recover a local Codex thread on PC
 
 Use the [latest successful development build](https://github.com/colemains/afterquota/actions/workflows/portable.yml) or install from main. RC5 predates **Recover Codex**. To download a test build, sign in to GitHub, open a successful main run and select the Windows ZIP under **Artifacts**. Check the hash in the run summary.

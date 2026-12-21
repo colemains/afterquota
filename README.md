@@ -4,7 +4,7 @@
 
 [Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**Desktop RC5 · Source 1.0.0rc6.dev3** · Python 3.10+ · SQLite 3.35+ · MIT
+**Desktop RC5 · Source 1.0.0rc7** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
@@ -12,7 +12,7 @@ A long wait should survive a reboot. AfterQuota records an unfinished text reque
 
 [Download a portable build](https://github.com/colemains/afterquota/releases/tag/v1.0.0-rc.5) for Windows, Apple silicon or Linux, or install in a virtual environment and run `afterquota desktop`. Check available integrations, queue a prompt, see the next attempt in local time, cancel a waiting job or read a result. Login startup is optional. [Windows, macOS and Linux instructions](DESKTOP.md).
 
-**Testing on PC?** [Watch a trusted Codex folder](#watch-for-the-next-interruption) or [test Claude Code](SESSIONS.md#check-claude-code-continuity) from the source install. [Recover a local Codex thread](DESKTOP.md#recover-a-local-codex-thread-on-pc) in the development build. Manual recovery is also available for an existing failure.
+**Testing RC7 on PC?** [Install from source](DESKTOP.md#install-from-source) for the new [Watch Codex](DESKTOP.md#watch-a-codex-project) button and sign-in checks. Try a two-turn context test with [Claude Code](SESSIONS.md#check-claude-code-continuity) or [Google Antigravity](SESSIONS.md#check-google-antigravity-continuity). The RC5 downloads predate these features.
 
 ## Quick start
 
@@ -43,7 +43,7 @@ Run `python demo_api.py` for three simulated services over loopback. Each reject
 | Codex app-server | Follow-up on a stored local thread | Latest exhausted window, then fresh usage permission |
 | [Claude Code](SESSIONS.md) | One restricted text follow-up | Explicit time or optional StopFailure + status line |
 | [Gemini CLI](SESSIONS.md) | One plan-mode follow-up | Explicit time, eligible accounts only |
-| [Antigravity CLI](SESSIONS.md) | Experimental conversation follow-up | Explicit time, simulated protocol tests |
+| [Antigravity CLI](SESSIONS.md) | Experimental conversation follow-up | Explicit time, ID checked after dispatch |
 | Other JSON APIs | Your callback | Opt-in HTTP 429 + Retry-After or explicit Unix timestamp |
 | ChatGPT, Claude.ai, Gemini web | Reopens one saved URL in a background tab | Time you choose in the [extension](extension/) |
 
@@ -187,7 +187,7 @@ The default database at `~/.afterquota/queue.db` holds plaintext prompts and res
 
 ## Verification
 
-The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Antigravity tests use simulated events. The desktop workflow exercises the extension in Chromium against offline fixtures. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Windows trials confirmed scheduled continuation with Codex, Claude Code and Antigravity 1.6.1. The Codex and Antigravity trials used standalone test scripts. Automated Antigravity tests use simulated events. The desktop workflow exercises the extension in Chromium against offline fixtures. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
 ## Related projects
 

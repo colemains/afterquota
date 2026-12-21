@@ -6,7 +6,10 @@ import sqlite3
 from queue import SimpleQueue
 from threading import Thread
 
-from codex_session import recovery, QuotaAccessDenied, SessionChanged, UsageUnconfirmed
+from pathlib import Path
+import native_cli
+from project_watch import detect, prepare
+from codex_session import connect, identity, quota_probe, recovery, QuotaAccessDenied, SessionChanged, UsageUnconfirmed
 import time
 from uuid import uuid4
 
@@ -15,6 +18,19 @@ from aq_startup import startup
 from chat_sdk import KEYS
 
 NAVY, TEAL, LIGHT, INK, MUTED = "#10232f", "#09695d", "#f1f5f6", "#152b39", "#496473"
+
+
+def provider_check(name):
+    if name == "codex":
+        status = next(quota_probe())
+        return "Quota available" if status["status"] == "available" else "Waiting for reset"
+    if name == "claude-code":
+        native_cli.claude_check()
+    elif name == "antigravity":
+        native_cli.google_check()
+    else:
+        raise ValueError("Unsupported provider")
+    return "Signed in"
 
 
 def overview(queue):
@@ -64,6 +80,14 @@ class Dashboard:
         self.button(top, "New API request", self.compose).pack(side="right")
         self.button(top, "Try demo", self.demo, True).pack(side="right", padx=8)
         self.button(top, "Providers & startup", self.settings, True).pack(side="right")
+        watchbar = tk.Frame(body, bg=LIGHT)
+        watchbar.pack(fill="x", pady=(8, 2))
+        self.watch_token = None
+        self.watch_btn = self.button(watchbar, "Watch Codex", self.watch_project, True)
+        self.watch_btn.pack(side="left")
+        self.watch_note = self.label(watchbar, "Opt in to one automatic recovery in a trusted project.", 10, MUTED)
+        self.watch_note.configure(wraplength=585, justify="left")
+        self.watch_note.pack(side="left", padx=10)
         self.counts = self.label(body, "", 10, MUTED)
         self.counts.pack(anchor="w", pady=(4, 14))
         frame = tk.Frame(body, bg="white")
@@ -145,7 +169,11 @@ class Dashboard:
     def worker(self):
         if active(self.queue):
             stop_flag(self.queue, True)
-        elif self.dialog.askyesno("Start worker", "Process all due jobs in this queue? Provider charges may apply."):
+        else:
+            self.start_worker()
+
+    def start_worker(self):
+        if self.dialog.askyesno("Start worker", "Process all due jobs in this queue? Provider charges may apply."):
             try:
                 start(self.queue)
             except (RuntimeError, OSError) as error:
@@ -176,30 +204,175 @@ class Dashboard:
             text.insert("1.0", self.queue.get(row[0])["answer"])
             text.configure(state="disabled")
 
+    def background(self, task, finished):
+        """Run CLI calls off the Tk thread. Only the Tk thread touches widgets."""
+        results = SimpleQueue()
+
+        def run():
+            try:
+                results.put((task(), None))
+            except Exception as exc:
+                results.put((None, exc))
+
+        def poll():
+            if results.empty():
+                self.root.after(120, poll)
+            else:
+                finished(*results.get())
+
+        Thread(target=run, daemon=True).start()
+        self.root.after(120, poll)
+
     def settings(self):
         win = self.window("Providers & startup")
-        self.label(win, "Available in this environment", 14, INK, True).grid(row=0, columnspan=2, sticky="w")
-        for i, (name, status) in enumerate(providers(), 1):
-            self.label(win, name, 11, INK, True).grid(row=i, column=0, sticky="w", pady=4)
-            self.label(win, status, 10, MUTED).grid(row=i, column=1, sticky="w", padx=20)
-        self.label(win, "Detection does not verify login or quota.", 10, MUTED).grid(row=8, columnspan=2, pady=8)
+        self.label(win, "Local conversations", 15, INK, True).grid(row=0, columnspan=4, sticky="w")
+        inventory = dict(providers())
+        modes = [
+            ("codex", "OpenAI Codex", "Watch one project"),
+            ("claude-code", "Claude Code", "Project hooks"),
+            ("antigravity", "Google Antigravity", "Scheduled only"),
+            ("gemini-cli", "Gemini CLI", "Scheduled only")]
+        self.label(win, "Checks use your local CLI. No model prompts are sent.", 10, MUTED).grid(
+            row=1, columnspan=4, sticky="w", pady=(3, 10))
+
+        def check(name, status, button):
+            status.configure(text="Checking…", fg=MUTED)
+            button.configure(state="disabled")
+            def finish(value, error):
+                if not win.winfo_exists():
+                    return
+                button.configure(state="normal")
+                if error:
+                    status.configure(text="Check failed", fg="#9a421c")
+                    message = "Check your local CLI and account access."
+                    if isinstance(error, (native_cli.GoogleCheckFailed, native_cli.ClaudeCheckFailed)):
+                        message = str(error)
+                    elif isinstance(error, QuotaAccessDenied):
+                        message = "Codex denied usage access. Check codex login status."
+                    self.dialog.showerror("Provider check", message, parent=win)
+                else:
+                    status.configure(text=value, fg=TEAL)
+            self.background(lambda: provider_check(name), finish)
+
+        for i, (name, title, mode) in enumerate(modes, 2):
+            self.label(win, title, 11, INK, True).grid(row=i, column=0, sticky="w", pady=7)
+            status = self.label(win, inventory[name], 10, MUTED)
+            status.grid(row=i, column=1, padx=15, sticky="w")
+            self.label(win, mode, 10, MUTED).grid(row=i, column=2, padx=10, sticky="w")
+            if name != "gemini-cli":
+                button = self.button(win, "Check", None, True)
+                button.configure(command=lambda n=name, s=status, b=button: check(n, s, b))
+                button.grid(row=i, column=3, pady=2, sticky="ew")
+        self.label(win, "API clients", 13, INK, True).grid(row=6, columnspan=4, sticky="w", pady=(16, 4))
+        for i, (name, title) in enumerate([("openai", "OpenAI"), ("claude", "Anthropic"),
+                                             ("gemini", "Google Gemini")], 7):
+            self.label(win, title, 10, INK).grid(row=i, column=0, sticky="w")
+            self.label(win, inventory[name], 10, MUTED).grid(row=i, column=1, columnspan=3, sticky="w", padx=15)
+        self.label(win, "API keys are separate from CLI sign-in.", 10, MUTED).grid(
+            row=10, columnspan=4, sticky="w", pady=10)
+
         def toggle():
             if self.dialog.askyesno("Login startup", "Change startup for this user? Enabling runs queued jobs at future sign-ins."):
                 try:
                     startup(self.queue.path, "disable" if state == "enabled" else "enable")
                     win.destroy()
                     self.settings()
-                except (OSError, ImportError) as error:
-                    self.dialog.showerror("Startup", str(error))
+                except (OSError, ImportError):
+                    self.dialog.showerror("Startup", "Unable to update the sign-in entry.")
         try:
             state = startup(self.queue.path)
         except (OSError, ImportError):
             state = "unavailable"
         if state in ("enabled", "disabled"):
             self.button(win, ("Disable" if state == "enabled" else "Enable") + " worker at sign-in",
-                        toggle).grid(row=9, columnspan=2, sticky="ew")
+                        toggle).grid(row=11, columnspan=4, sticky="ew")
         else:
-            self.label(win, "Login startup · " + state, 11, MUTED).grid(row=9, columnspan=2)
+            self.label(win, "Login startup · " + state, 11, MUTED).grid(row=11, columnspan=4)
+        return win
+
+    def watch_project(self):
+        from tkinter import filedialog
+        if self.watch_token is not None:
+            self.end_watch("Detection stopped. Existing queued jobs are unchanged.")
+            return
+        folder = filedialog.askdirectory(title="Trusted Codex project", mustexist=True)
+        if not folder:
+            return
+        path = Path(folder).resolve()
+        if path in (Path.home().resolve(), path.parent):
+            self.dialog.showerror("Choose a project", "Choose a specific folder below your home or drive root.")
+            return
+        if not self.dialog.askyesno("Watch one project",
+                f"{path}\n\nWatch for the next Codex usage-limit failure for eight hours? "
+                "Allow one text follow-up after reset. This uses account quota. "
+                "Keep the dashboard open for detection. A running worker is required to send queued jobs."):
+            return
+        if not active(self.queue):
+            self.start_worker()
+            if not active(self.queue):
+                self.watch_note.configure(text="Start the worker before watching.")
+                return
+        token = self.watch_token = object()
+        self.watch_btn.configure(text="Stop watching")
+        self.watch_note.configure(text="Checking Codex account…")
+
+        def begin():
+            with connect(str(path), timeout=45) as rpc:
+                return identity(rpc.call("account/rateLimits/read", {}))
+
+        def ready(account, error):
+            if token is not self.watch_token:
+                return
+            if error:
+                self.end_watch("Cannot read Codex usage. Check Providers & startup.")
+                return
+            since = int(time.time()) + 1
+            end = since + 8 * 3600
+            self.watch_note.configure(text=f"Watching {path.name} until {datetime.fromtimestamp(end):%H:%M} · Keep dashboard open")
+
+            def scan():
+                with connect(str(path), timeout=45) as rpc:
+                    match = detect(rpc, str(path), since)
+                if match:
+                    return prepare(str(path), account, match)
+
+            def complete(result, error):
+                if token is not self.watch_token:
+                    return
+                if time.time() >= end:
+                    self.end_watch("Watch expired. No recovery queued.")
+                elif error:
+                    self.end_watch("Watch stopped. Check quota and thread activity before manual recovery.")
+                elif result:
+                    try:
+                        self.queue.submit(result[0], result[1], due=result[2])
+                    except sqlite3.Error:
+                        self.end_watch("Could not queue this turn. Check for an existing job.")
+                        return
+                    self.end_watch("Recovery queued. Keep a worker running until completion.")
+                else:
+                    later()
+
+            def tick():
+                if token is self.watch_token:
+                    if time.time() >= end:
+                        self.end_watch("Watch expired. No recovery queued.")
+                    else:
+                        self.background(scan, complete)
+
+            def later():
+                remaining = end - time.time()
+                if remaining <= 0:
+                    self.end_watch("Watch ended without a confirmed interruption.")
+                else:
+                    self.root.after(max(1, int(min(60, remaining)*1000)), tick)
+            later()
+        self.background(begin, ready)
+
+    def end_watch(self, message):
+        self.watch_token = None
+        self.watch_btn.configure(text="Watch Codex")
+        self.watch_note.configure(text=message)
 
     def recover(self):
         from tkinter import filedialog

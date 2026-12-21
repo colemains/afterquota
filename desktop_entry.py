@@ -24,6 +24,10 @@ def check():
             root.update()
             assert recovery_window.winfo_exists()
             recovery_window.destroy()
+            settings = ui.settings()
+            root.update()
+            assert settings.winfo_exists() and ui.watch_token is None
+            settings.destroy()
             ui.demo()
             ui.refresh()
             root.update()

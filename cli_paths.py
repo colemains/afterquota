@@ -6,11 +6,13 @@ import shutil
 
 def windows_client(name, local, home, machine, path):
     # Never search the current project implicitly or invoke a batch shim.
-    if name not in ("codex", "claude"):
+    if name not in ("codex", "claude", "agy"):
         return None
     exe = name + ".exe"
     candidates = []
     if local:
+        if name == "agy":
+            candidates.append(Path(local) / "agy/bin/agy.exe")
         root = Path(local) / "Microsoft/WinGet"
         candidates.append(root / "Links" / exe)
         if name == "codex":
@@ -33,7 +35,7 @@ def windows_client(name, local, home, machine, path):
 
 
 def locate(name):
-    if os.name == "nt" and name in ("codex", "claude"):
+    if os.name == "nt" and name in ("codex", "claude", "agy"):
         return windows_client(name, os.getenv("LOCALAPPDATA"), Path.home(),
                               os.getenv("PROCESSOR_ARCHITEW6432") or
                               os.getenv("PROCESSOR_ARCHITECTURE", ""), os.getenv("PATH", ""))

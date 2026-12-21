@@ -22,9 +22,15 @@ Inspect with `afterquota list`, cancel while queued with `afterquota cancel draf
 | --- | --- |
 | claude-code | Checks the saved project transcript before dispatch. Requests restricted mode, no built-in tools and no MCP tools. |
 | gemini-cli | Checks the saved project transcript and requests plan mode. Requires an already trusted folder. [Google limits eligibility](https://developers.googleblog.com/an-important-update-transitioning-gemini-cli-to-antigravity-cli/) to supported enterprise and API-key paths. |
-| antigravity | Experimental. Uses [agy headless mode](https://antigravity.google/docs/cli/headless/), default permission mode, terminal sandbox and an explicit conversation UUID. The returned ID is checked after dispatch. No preflight check for intervening turns. Use a dedicated profile with strict tool permissions. Tested with simulated stream events only. |
+| antigravity | Experimental. Uses [agy headless mode](https://antigravity.google/docs/cli/headless/), default permission mode, terminal sandbox and an explicit conversation UUID. The returned ID is checked after dispatch. No preflight check for intervening turns. Use a dedicated profile with strict tool permissions. A Windows trial with CLI 1.6.1 confirmed scheduled continuation. |
 
 Claude Code and Gemini CLI require compatible local JSONL session layouts. Their saved transcript hashes are checked again when the job is due. Changes, even benign edits to the transcript, can stop a job. This is a local check and cannot lock another client or detect every account switch. Windows command wrappers are unsupported. Use native executables or WSL. Never schedule a follow-up with untrusted project settings, permissive tool rules or side-effecting hooks.
+
+## Check Google Antigravity continuity
+
+Sign in with `agy login`. Run `afterquota google-check` for a sign-in check without sending a prompt. If the CLI status format is unfamiliar, check `agy login --status` locally. Keep account details private.
+
+Run `afterquota google-test --allow-two-turns` to spend up to two prompts on a new conversation. After a READY reply, a temporary queue waits ten seconds and asks for a random code from the first turn. A pass requires the original conversation ID and the exact code in one follow-up attempt. The CLI may retain the test conversation. This exercises scheduling and context retention. It does not test a quota reset.
 
 ## Check Claude Code continuity
 

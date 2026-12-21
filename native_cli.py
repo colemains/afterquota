@@ -93,6 +93,12 @@ def answer(tool, thread, output):
                 or events[-1].get("event") != "result"
                 or any(e.get("event") != "step_update" for e in events[1:-1])):
             raise Review("Unexpected event sequence")
+        for event in events[1:-1]:
+            step = event.get("step_update", {})
+            if (not isinstance(step, dict) or step.get("conversation_id", thread) != thread
+                    or step.get("step_type") in ("tool", "subagent")
+                    or step.get("tool_info") or step.get("subagent_info")):
+                raise Review("Unexpected activity during a text turn")
         result = events[-1]["result"]
         if result.get("status") != "SUCCESS" or result.get("conversation_id") != thread:
             raise Review("Unconfirmed conversation")
@@ -190,4 +196,71 @@ def claude_test():
         if row["answer"].strip() != code or row["attempts"] != 1:
             raise ClaudeCheckFailed("Second reply did not confirm conversation history. No automatic retry.")
         print("PASS Claude Code resumed once with matching context.")
+        return 0
+
+
+class GoogleCheckFailed(Review):
+    """Sanitized diagnostic for Antigravity."""
+
+
+def google_check():
+    """Read CLI sign-in status without forwarding identity or login links."""
+    try:
+        program = executable("antigravity")
+        result = subprocess.run([program, "login", "--status"], stdin=subprocess.DEVNULL,
+                                capture_output=True, encoding="utf-8", errors="replace",
+                                timeout=20, shell=False)
+    except (OSError, Review, subprocess.TimeoutExpired):
+        raise GoogleCheckFailed("Cannot check Antigravity. Verify agy --version.") from None
+    output = (result.stdout + result.stderr).lower()
+    if "not signed in" in output or "signed out" in output:
+        raise GoogleCheckFailed("Antigravity is signed out. Run agy login and retry the check.")
+    if result.returncode or "signed in" not in output:
+        raise GoogleCheckFailed("Sign-in unconfirmed. Check agy login --status locally.")
+    return program
+
+
+def google_test():
+    """Two explicit sandboxed prompts in a new project with a disposable queue."""
+    import secrets
+    import tempfile
+    import time
+    from afterquota import Queue
+
+    program = google_check()
+    code = secrets.token_hex(6)
+    with tempfile.TemporaryDirectory(prefix="AfterQuota-Google-") as folder:
+        def turn(prompt, thread=None):
+            args = [program, "--sandbox", "--output-format", "stream-json"]
+            if thread:
+                args.extend(["--conversation", thread])
+            args.extend(["-p", prompt])
+            run = subprocess.run(args, cwd=folder, stdin=subprocess.DEVNULL,
+                                 capture_output=True, encoding="utf-8", timeout=180)
+            if run.returncode:
+                stage = "Follow-up" if thread else "First turn"
+                raise GoogleCheckFailed(f"{stage} failed. Check quota and sandbox support before retrying.")
+            first = next((line for line in run.stdout.splitlines() if line.strip()), "{}")
+            actual = str(UUID(json.loads(first)["conversation_id"]))
+            if thread and actual != thread:
+                raise GoogleCheckFailed("Conversation changed. No automatic retry.")
+            return actual, answer("antigravity", actual, run.stdout).strip()
+
+        thread, first = turn(f"Text only. No tools. Remember {code} in this chat. Reply only READY.")
+        if first != "READY":
+            raise GoogleCheckFailed("Expected READY. No follow-up sent.")
+        db = Path(folder) / "check.db"
+        Queue(db).submit("google", {"thread": thread}, cap=1, due=time.time()+10)
+        print("First reply confirmed. Waiting ten seconds.", flush=True)
+        jobs = Queue(db)
+
+        def followup(key, saved):
+            return turn("Text only. No tools. Reply only with the code I asked you to remember.",
+                        saved["thread"])[1]
+
+        while (row := jobs.tick(followup)) is None:
+            time.sleep(.5)
+        if row["state"] != "done" or row["attempts"] != 1 or row["answer"] != code:
+            raise GoogleCheckFailed("Context match failed. No automatic retry.")
+        print("PASS Antigravity resumed the same conversation once with matching context.")
         return 0

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "afterquota"
-version = "1.0.0rc6.dev3"
+version = "1.0.0rc7"
 description = "Resume queued AI chat turns after explicit quota resets"
 readme = "README.md"
 requires-python = ">=3.10"
