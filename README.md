@@ -1,84 +1,122 @@
 # AfterQuota
 
-**Pick up the next unfinished chat step when your allowance resets.**
+**Queue a chat turn once. Resume it when the provider says to try again.**
 
-A Python worker saves a pending step in SQLite. If both a five-hour window and a weekly window are exhausted, it waits for the later reset and checks again before sending anything. You can restart the worker during the wait.
+[Quick start](#quick-start) · [Provider support](#provider-support) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-## Try it in three seconds
+**1.0.0rc1** · Python 3.10+ · SQLite 3.35+ · MIT
 
-Use Python 3.10+ with SQLite 3.35+. No dependencies or account needed.
+A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
+
+## Quick start
+
+Try a three-second simulated reset with no credentials or external dependencies.
 
 ```sh
+git clone https://github.com/colemains/afterquota.git
+cd afterquota
 python demo.py
-python demo_api.py
-python -m unittest -v
 ```
 
-The demo compresses two quota windows into one and three seconds. Watch the worker skip the first reset and resume chat-42 at step 3.
+```text
+0.0s  Checking quota for draft
+waiting
+3.0s  Checking quota for draft
+Resumed chat-42 at step 3
+```
 
-The second demo runs a local HTTP server. Three simulated APIs reject the first request and accept the saved step after a one-second pause. No traffic leaves your machine.
+Run `python demo_api.py` for three simulated services over loopback. Each rejects the initial request and accepts the saved turn on retry.
 
 ## Provider support
 
-| Integration | When AfterQuota wakes up |
-| --- | --- |
-| [OpenAI API](https://developers.openai.com/api/docs/guides/error-codes) · openai | rate_limit_exceeded with Retry-After |
-| [Anthropic Claude](https://platform.claude.com/docs/en/api/rate-limits) · claude | rate_limit_error with Retry-After |
-| [Google Gemini](https://ai.google.dev/gemini-api/docs/rate-limits) · gemini | RESOURCE_EXHAUSTED with google.rpc.RetryInfo or Retry-After |
-| Codex app-server | Latest reset among exhausted windows in the selected bucket |
-| Other JSON APIs · http | Explicit opt-in for temporary 429 responses with Retry-After |
-| Custom integrations | Raise Blocked with one or more reset timestamps |
+| Surface | What resumes | Signal |
+| --- | --- | --- |
+| OpenAI Chat Completions | Text and submitted history | rate_limit_exceeded + Retry-After |
+| Anthropic Claude Messages | Text and submitted history | rate_limit_error + Retry-After |
+| Google Gemini generateContent | Text and submitted history | RESOURCE_EXHAUSTED + RetryInfo or Retry-After |
+| Codex app-server | New turn on a stored thread in your host app | Latest reset across exhausted windows in one bucket |
+| Other JSON APIs | Your callback | Opt-in HTTP 429 + Retry-After or explicit Unix timestamp |
+| ChatGPT, Claude.ai, Gemini web | Reopens one saved URL in a background tab | Time you choose in the [extension](extension/) |
 
-Use a provider key from the table in the following callback. Your app builds an authenticated urllib.request.Request and extracts final text according to the model's response format. For an existing HTTP client, call check_response(provider, status, headers, decoded_json) before interpreting the response. Use non-streaming requests and disable overlapping retry loops.
+The first three integrations use official SDKs. API keys and billing are separate from signing in to a chat website. The browser companion never sends a prompt. A host must record unfinished work before AfterQuota can resume it. No automatic recovery of interrupted streams, partially completed tool calls or hidden conversation state.
 
-```python
-from providers import send_json
+## Run the worker
 
-def step(key, saved):
-    request = build_request(saved)  # Include saved chat history or a thread ID
-    result = send_json(saved["provider"], request)
-    return extract_final_text(result)
+Install in an activated virtual environment. Replace `all` with `openai`, `claude` or `gemini` for one provider.
+
+```sh
+python -m pip install ".[all]"
+afterquota demo first-run
+afterquota worker
 ```
 
-The HTTP adapters handle refused API calls. They cannot inspect personal ChatGPT, Claude.ai or Gemini web sessions. A retry delay is the earliest next attempt, and capacity may still be unavailable. Only use the generic adapter when your provider documents this behavior. Calls with no reliable delay require review. Tests use synthetic data.
+Leave the worker running. In another terminal with the same environment, run `afterquota result first-run`. Use Ctrl+C to stop an idle worker. Restart it to process overdue jobs. The demo ID must be unique each time.
 
-## Add it to a chat app
+### Send a real text request
 
-Copy afterquota.py into your project. Provide a function that reads fresh quota information and sends one pending step. Here, client is your application's client and reset times are Unix seconds.
+Set the matching key in the **worker's** environment. Use OPENAI_API_KEY, ANTHROPIC_API_KEY or GEMINI_API_KEY. Set MODEL in the submitting shell to a compatible model ID available to that account. Normal API costs apply. The commands below use a POSIX shell.
+
+```sh
+echo 'Draft three names for a hiking club.' | afterquota submit names claude "$MODEL"
+afterquota list
+afterquota result names
+```
+
+To continue an existing text conversation, supply the history in order, ending with the pending user turn. Only include content you intend to send to that provider.
+
+```sh
+afterquota submit draft gemini "$MODEL" --history <<'JSON'
+[
+  {"role":"user","content":"Outline a hiking guide."},
+  {"role":"assistant","content":"1. Route planning. 2. Equipment."},
+  {"role":"user","content":"Expand section 2 only."}
+]
+JSON
+```
+
+- Add `--at 2030-01-01T09:00:00-05:00` to submit for a known reset time. Use your actual date and UTC offset. The worker checks for due work once a second.
+- Use `--cap 3` to bound total attempts. Default is four, including the initial call.
+- Run `afterquota cancel draft` while waiting. Cancellation cannot retract an in-flight request.
+- For a scheduler, run `afterquota worker --once` on a recurring timer. It handles up to one due job per invocation. Use the absolute executable path and the same user account. No startup service is installed automatically.
+- Use `afterquota --db PATH COMMAND` to isolate accounts. A queued request uses the credentials available when the worker runs.
+
+## Embed in Python
 
 ```python
-from afterquota import Queue, Blocked
+from afterquota import Queue
+from chat_sdk import chat_step
 
 queue = Queue("private.db")
-# Once per logical step, in your application
-queue.submit("outline-3", {"thread": "chat-42", "next": "Draft section 3"})
-
-def step(key, saved):
-    resets = client.exhausted_window_reset_times()
-    if resets:
-        raise Blocked(*resets)
-    return client.send_text(saved["thread"], saved["next"])
-
-# In a separate long-running worker, open the same database and run this
-queue.run(step)
+queue.submit("turn-42", {
+    "provider": "openai",
+    "model": "YOUR_MODEL_ID",
+    "messages": [{"role": "user", "content": "Summarize this draft ..."}],
+})
+queue.tick(chat_step)  # Call from your scheduler. Submit the job only once.
 ```
 
-Use queue.get("outline-3") for status or queue.cancel("outline-3") while waiting. An existing scheduler can call queue.tick(step) once per invocation. Only the local database is polled during a wait. Keep the worker running or arrange for it to restart. A sleeping computer catches up when awake.
+For another provider, pass a function taking (job_id, checkpoint) and returning text. Raise `Blocked(*timestamps)` only for a confirmed safe retry using absolute Unix seconds. See [providers.py](providers.py) for HTTP handling and [codex_adapter.py](codex_adapter.py) for an experimental [Codex app-server](https://learn.chatgpt.com/docs/app-server) integration. Supply an initialized call function returning JSON-RPC results and a listener that waits for the matching completed turn. Keep the account, workspace and approval settings consistent.
 
-For a confirmed temporary refusal with a positive Retry-After delay in seconds, raise Blocked(time.time() + delay). Never infer a reset from HTTP 429 alone. Billing failures, missing timestamps and ambiguous partial responses need review.
+## Recovery and privacy
 
-## Codex integration (experimental)
+| State | What to do |
+| --- | --- |
+| waiting | The job is ready or scheduled. No model calls during a wait. |
+| running | A worker claimed the job. After a crash, inspect provider history before resubmitting. |
+| review | Check credentials, billing, missing delays or partial work. Reconcile before using a new ID. |
+| done | Read the answer with the result command. |
+| cancelled | The worker skips the job. |
 
-For an existing [Codex app-server](https://learn.chatgpt.com/docs/app-server) integration, import codex_step from codex_adapter. Use queue.run(codex_step(call, wait_for_text)). Supply an initialized JSON-RPC client function returning the result object and a listener that buffers events, waits for the matching completed turn, returns final text and raises on failure. Preserve existing approval prompts. Use the same account, provider and workspace. Pass the saved thread ID and next instruction as above. Optionally include a bucket key for a specific rateLimitsByLimitId entry. The default uses rateLimits.
+Job IDs prevent duplicate submissions within one database. Remote execution cannot be guaranteed exactly once. An unknown outcome stays stopped. An interrupted worker may leave a running row indefinitely. The CLI continues serving other jobs after ordinary provider errors. Embedded Queue.tick propagates those exceptions to its host.
 
-This adapter checks before starting a new turn. A host that sees a quota interruption mid-task must first reconcile completed work and submit the remaining instruction. Test coverage uses simulated RPC responses. There is no browser integration or access to existing ChatGPT web chats.
+The default database at `~/.afterquota/queue.db` holds plaintext prompts and results until removed. Use a private directory and an encrypted disk where appropriate. Never commit a database, API keys or private histories. Only use trusted local databases. See [SECURITY.md](SECURITY.md).
 
-## Operational limits
+## Verification
 
-- Keep the database private. Checkpoints and results are plaintext. Use opaque references for sensitive content and keep credentials outside the queue.
-- Each job gets four attempts by default, including quota checks. Set cap when submitting. Unknown exceptions mark the job for review and propagate to the worker supervisor.
-- A crash during a call leaves the job running. Inspect the provider history before submitting a replacement under a new ID. Never blindly repeat external actions. Use provider idempotency where supported.
-- One local database per account. Use trusted jobs, restrict tool permissions and check for changes to shared threads before continuing. Normal usage charges can apply.
-- Contributions welcome. Add a simulated reset test and document the provider signal for each new adapter.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Browser tests mock Chrome APIs. Live subscription resets and live paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
-MIT licensed.
+## Related projects
+
+[Auto-Continue](https://github.com/Dhruv2mars/auto-continue) focuses on coding-agent sessions. [Claude Auto Resume](https://github.com/AvyanshKatiyar/claude-auto-resume) focuses on Claude Code. AfterQuota focuses on embedding a durable queue in Python apps that use multiple providers. These are independent projects.
+
+[MIT license](LICENSE)

@@ -1,0 +1,28 @@
+# Contributing
+
+Start small. An anonymized example of an unsupported quota response with a link to the provider documentation is useful. Strip authentication headers, organization IDs, conversation IDs and prompt content.
+
+## Local checks
+
+In an activated Python virtual environment, from the repository root, run
+
+```sh
+python -m pip install ".[all]"
+python -m unittest discover -v
+python demo.py
+python demo_api.py
+node --test extension/worker.test.cjs
+```
+
+Use Node.js 20+ for the last command. SDK tests substitute dummy keys and point the official libraries at a local server. No account is required.
+
+For a new adapter include tests for a retryable refusal, an ambiguous outcome, a billing error, a restart and an eventual success. Keep credentials out of checkpoints. Do not parse natural-language model output as a reset instruction.
+
+## Before stable 1.0
+
+- Verify real text requests and documented temporary refusals on each provider with an authorized test account. Do not deliberately exhaust an account.
+- Reload an unpacked extension in a disposable profile. Verify a scheduled return, cancellation and browser restart on all supported domains.
+- Confirm Codex thread resumption in a real host, including failure after a partially completed turn.
+- Test installing the built wheel and resuming an overdue job after a full machine restart on each supported OS.
+
+Include the tested versions and any limitations in your pull request.

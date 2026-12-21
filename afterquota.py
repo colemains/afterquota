@@ -42,11 +42,13 @@ class Queue:
             row = db.execute(sql, params).fetchone()
             return dict(row) if row else None
 
-    def submit(self, key, checkpoint, *, cap=4):
+    def submit(self, key, checkpoint, *, cap=4, due=0):
         if type(cap) is not int or cap < 1 or not isinstance(key, str) or not key:
             raise ValueError("Use a nonempty string ID and a positive attempt cap")
-        self.execute("INSERT INTO jobs VALUES (?,?,'waiting',0,0,?,NULL)",
-                     key, json.dumps(checkpoint), cap)
+        if not math.isfinite(due) or due < 0:
+            raise ValueError("Invalid timestamp")
+        self.execute("INSERT INTO jobs VALUES (?,?,'waiting',?,0,?,NULL)",
+                     key, json.dumps(checkpoint), due, cap)
 
     def get(self, key):
         return self.execute("SELECT * FROM jobs WHERE id=?", key)

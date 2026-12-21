@@ -1,0 +1,124 @@
+"""AfterQuota command line and local worker."""
+import argparse
+from contextlib import closing
+from datetime import datetime, timezone
+import json
+import os
+from pathlib import Path
+import sqlite3
+import sys
+import time
+
+from afterquota import Queue, Blocked
+from chat_sdk import chat_step, validate, KEYS
+
+
+def timestamp(value):
+    stamp = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    if stamp.tzinfo is None:
+        raise argparse.ArgumentTypeError("Include a timezone, e.g. 2030-01-01T12:00:00Z")
+    return stamp.timestamp()
+
+
+def dispatch(key, saved):
+    if saved.get("provider") == "demo":
+        if saved["reset"] > time.time():
+            raise Blocked(saved["reset"])
+        return "Resumed the saved step."
+    return chat_step(key, saved)
+
+
+def report(row):
+    wake = (datetime.fromtimestamp(row["due"], timezone.utc).isoformat()
+            if row["state"] == "waiting" and row["due"] else None)
+    print(json.dumps(dict(id=row["id"], state=row["state"], attempts=row["attempts"],
+                          wake=wake)), flush=True)
+
+
+def worker(queue, once):
+    def guarded(key, saved):
+        try:
+            return dispatch(key, saved)
+        except Blocked:
+            raise
+        except Exception as error:
+            print(json.dumps({"id": key, "review": type(error).__name__}),
+                  file=sys.stderr, flush=True)
+            raise
+
+    while True:
+        try:
+            row = queue.tick(guarded)
+        except (sqlite3.Error, KeyboardInterrupt):
+            raise
+        except Exception:
+            if once:
+                return 1
+            continue
+        if row:
+            report(row)
+        if once:
+            return int(bool(row and row["state"] == "review"))
+        if not row:
+            time.sleep(1)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="afterquota")
+    parser.add_argument("--db", type=Path, default=Path.home()/".afterquota"/"queue.db")
+    commands = parser.add_subparsers(dest="action", required=True)
+    submit = commands.add_parser("submit", help="Read a prompt or JSON history from stdin")
+    submit.add_argument("id")
+    submit.add_argument("provider", choices=KEYS)
+    submit.add_argument("model")
+    submit.add_argument("--at", type=timestamp, default=0)
+    submit.add_argument("--history", action="store_true")
+    submit.add_argument("--cap", type=int, default=4)
+    commands.add_parser("demo").add_argument("id")
+    commands.add_parser("worker").add_argument("--once", action="store_true")
+    commands.add_parser("list")
+    for name in ("result", "cancel"):
+        commands.add_parser(name).add_argument("id")
+    args = parser.parse_args(argv)
+    args.db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    with closing(os.fdopen(os.open(args.db, os.O_CREAT | os.O_RDWR, 0o600), "rb")):
+        pass
+    queue = Queue(args.db)
+    if args.action == "worker":
+        return worker(queue, args.once)
+    if args.action == "list":
+        with closing(sqlite3.connect(args.db)) as db:
+            db.row_factory = sqlite3.Row
+            for row in db.execute("SELECT id, state, attempts, due FROM jobs ORDER BY rowid"):
+                report(row)
+        return 0
+    if args.action == "submit":
+        messages = json.load(sys.stdin) if args.history else [
+            {"role": "user", "content": sys.stdin.read()}]
+        validate(messages)
+        queue.submit(args.id, dict(provider=args.provider, model=args.model,
+                     messages=messages), due=args.at, cap=args.cap)
+    elif args.action == "demo":
+        queue.submit(args.id, {"provider": "demo", "reset": time.time()+3})
+    elif args.action == "cancel" and not queue.cancel(args.id):
+        parser.error("Only waiting jobs can be cancelled")
+    row = queue.get(args.id)
+    if not row:
+        parser.error("Unknown job")
+    if args.action == "result" and row["state"] == "done":
+        print(json.dumps(row["answer"], ensure_ascii=True))
+    else:
+        report(row)
+    return 0
+
+
+def entry():
+    try:
+        return main()
+    except (ValueError, sqlite3.IntegrityError):
+        print("Invalid input or duplicate job ID. Check history, cap and job ID.", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(entry())

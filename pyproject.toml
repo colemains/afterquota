@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "afterquota"
+version = "1.0.0rc1"
+description = "Resume queued AI chat turns after explicit quota resets"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+
+[project.urls]
+Repository = "https://github.com/colemains/afterquota"
+Issues = "https://github.com/colemains/afterquota/issues"
+
+[project.optional-dependencies]
+openai = ["openai>=2,<4"]
+claude = ["anthropic>=0.70,<3"]
+gemini = ["google-genai>=1.50,<4"]
+all = ["openai>=2,<4", "anthropic>=0.70,<3", "google-genai>=1.50,<4"]
+
+[project.scripts]
+afterquota = "aq_cli:entry"
+
+[tool.setuptools]
+py-modules = ["afterquota", "providers", "chat_sdk", "aq_cli", "codex_adapter"]
