@@ -127,6 +127,29 @@ def resume(saved):
     return answer(tool, thread, result.stdout)
 
 
+class ClaudeCheckFailed(Review):
+    """Only fixed, non-sensitive messages may be shown to the operator."""
+
+
+def claude_check():
+    """Check local login metadata only. Never print raw account data or CLI errors."""
+    try:
+        program = executable("claude-code")
+    except (Review, OSError):
+        raise ClaudeCheckFailed("Native Claude Code executable unavailable. Run afterquota doctor.") from None
+    try:
+        result = subprocess.run([program, "auth", "status"], stdin=subprocess.DEVNULL,
+                                capture_output=True, encoding="utf-8", timeout=20, shell=False)
+        status = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        status = None
+    if isinstance(status, dict) and status.get("loggedIn") is False:
+        raise ClaudeCheckFailed("Claude Code is signed out. Run claude auth login, then afterquota claude-check.")
+    if not isinstance(status, dict) or status.get("loggedIn") is not True or result.returncode != 0:
+        raise ClaudeCheckFailed("Could not confirm Claude login. Check claude auth status locally.")
+    return program
+
+
 def claude_test():
     """Make two explicitly requested text calls in a temporary project."""
     import secrets
@@ -138,15 +161,21 @@ def claude_test():
     tool = "claude-code"
     thread = str(uuid4())
     code = secrets.token_hex(6)
-    program = executable(tool)
+    program = claude_check()
     args, prompt = command(tool, thread, f"Remember {code} in this chat. Reply only READY.")
     args[args.index("--resume")] = "--session-id"
     with tempfile.TemporaryDirectory(prefix="AfterQuota-Claude-") as folder:
         result = subprocess.run([program, *args], cwd=folder, input=prompt, encoding="utf-8",
                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                 timeout=180, shell=False)
-        if result.returncode or answer(tool, thread, result.stdout).strip() != "READY":
-            raise Review("First reply failed")
+        if result.returncode:
+            raise ClaudeCheckFailed("First Claude call failed. Check access, quota and CLI version. No follow-up sent.")
+        try:
+            ready = answer(tool, thread, result.stdout).strip()
+        except (Review, ValueError, AttributeError, TypeError):
+            raise ClaudeCheckFailed("First Claude response incomplete or incompatible. No follow-up sent.") from None
+        if ready != "READY":
+            raise ClaudeCheckFailed("First Claude reply did not match READY. No follow-up sent.")
         saved = dict(provider=tool, thread=thread, cwd=str(Path(folder).resolve()),
                      home=str(Path.home()), executable=program, anchor=transcript(tool, thread, folder),
                      next="Reply only with the code I asked you to remember.")
@@ -159,6 +188,6 @@ def claude_test():
                 break
             time.sleep(.5)
         if row["answer"].strip() != code or row["attempts"] != 1:
-            raise Review("Conversation history not confirmed")
+            raise ClaudeCheckFailed("Second reply did not confirm conversation history. No automatic retry.")
         print("PASS Claude Code resumed once with matching context.")
         return 0

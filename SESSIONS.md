@@ -28,7 +28,7 @@ Claude Code and Gemini CLI require compatible local JSONL session layouts. Their
 
 ## Check Claude Code continuity
 
-From a source installation, first run `afterquota doctor`. Detection confirms only that a binary exists. On Windows the resolver also looks in the user-local bin directory and WinGet links. Use a trusted Claude profile. Check billing and account settings first.
+From a source installation, first run `afterquota doctor`. Detection confirms only that a binary exists. Run `afterquota claude-check` to check login without sending a prompt. If signed out, run `claude auth login` and repeat the check. The two-turn test also checks login first. A successful login check does not establish available quota. On Windows the resolver also looks in the user-local bin directory and WinGet links. Use a trusted Claude profile. Check billing and account settings first.
 
 ```sh
 afterquota claude-test --allow-two-turns

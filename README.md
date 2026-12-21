@@ -4,7 +4,7 @@
 
 [Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**Desktop RC5 · Source 1.0.0rc6.dev2** · Python 3.10+ · SQLite 3.35+ · MIT
+**Desktop RC5 · Source 1.0.0rc6.dev3** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 

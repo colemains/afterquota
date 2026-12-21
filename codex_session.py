@@ -124,7 +124,7 @@ def connect(cwd, timeout=900):
                             creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
     try:
         rpc = RPC(proc, timeout)
-        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev2"}})
+        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc6.dev3"}})
         rpc.send({"method": "initialized"})
         yield rpc
     finally:

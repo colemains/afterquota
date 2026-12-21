@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import subprocess
 import sys
 import time
 
@@ -116,6 +117,7 @@ def main(argv=None):
     watch.add_argument("--hours", type=int, choices=range(1, 25), default=8, metavar="1-24")
     watch.add_argument("--allow-followup", action="store_true", required=True,
                        help="Allow one automatic text turn after reset. Uses account quota.")
+    commands.add_parser("claude-check", help="Check Claude Code login without sending prompts")
     trial = commands.add_parser("claude-test", help="Test Claude Code conversation continuity")
     trial.add_argument("--allow-two-turns", action="store_true", required=True,
                        help="Send two live Claude Code prompts. Charges may apply.")
@@ -142,8 +144,22 @@ def main(argv=None):
     for name in ("result", "cancel"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args(argv)
-    if args.action == "claude-test":
-        return native_cli.claude_test()
+    if args.action in ("claude-check", "claude-test"):
+        try:
+            if args.action == "claude-check":
+                native_cli.claude_check()
+                print("Claude Code reports signed in. No prompts sent.")
+                return 0
+            return native_cli.claude_test()
+        except native_cli.ClaudeCheckFailed as error:
+            print(str(error), file=sys.stderr)
+        except native_cli.SnapshotChanged:
+            print("Claude session history unavailable or changed. Follow-up stopped.", file=sys.stderr)
+        except (Review, ValueError, OSError, TypeError, AttributeError, KeyError, EOFError):
+            print("Claude test could not verify the session. Check the original turn before retrying.", file=sys.stderr)
+        except subprocess.TimeoutExpired:
+            print("Claude timed out. Check the session before retrying.", file=sys.stderr)
+        return 1
     if args.action == "codex-check":
         return codex_check(args.watch)
     args.db.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
