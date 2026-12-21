@@ -2,11 +2,15 @@
 
 **Queue a chat turn once. Resume it when the provider says to try again.**
 
-[Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
+[Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Browser companion](extension/) · [Contributing](CONTRIBUTING.md)
 
-**1.0.0rc3** · Python 3.10+ · SQLite 3.35+ · MIT
+**1.0.0rc4** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
+
+## Desktop
+
+Install in a virtual environment and run `afterquota desktop`. Check available integrations, queue a prompt, see the next attempt in local time, cancel a waiting job or read a result. Login startup is optional. [Windows, macOS and Linux instructions](DESKTOP.md).
 
 ## Quick start
 
@@ -138,7 +142,7 @@ The default database at `~/.afterquota/queue.db` holds plaintext prompts and res
 
 ## Verification
 
-The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Antigravity and browser tests use simulated events. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Antigravity tests use simulated events. The desktop workflow exercises the extension in Chromium against offline fixtures. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
 ## Related projects
 

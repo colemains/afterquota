@@ -96,7 +96,7 @@ def connect(cwd, timeout=900):
                             stderr=subprocess.DEVNULL)
     try:
         rpc = RPC(proc, timeout)
-        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc3"}})
+        rpc.call("initialize", {"clientInfo": {"name": "afterquota", "version": "1.0.0rc4"}})
         rpc.send({"method": "initialized"})
         yield rpc
     finally:

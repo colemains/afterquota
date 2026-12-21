@@ -40,3 +40,9 @@ This opt-in test uses a temporary home, a temporary project and a local streamin
 ## Claude Code and Gemini CLI checks
 
 With Claude Code and Gemini CLI installed on PATH, run `AFTERQUOTA_TEST_CLIS=1 python -m unittest test_native.InstalledTools -v` on Linux. The test creates a disposable home and an empty project, configures a local test endpoint with dummy API keys and grants Gemini trust only for that temporary project in the temporary profile. It creates and reopens a session with each real CLI. The Claude hook test supplies simulated events. Third-party CLI software may make unrelated background network requests. No live quota is required.
+
+## Desktop and Chromium checks
+
+Run `python -m unittest test_desktop -v` for isolated unit tests. Set AFTERQUOTA_TEST_LOGIN=1 after installing the package into a virtual environment to start and stop a real worker against a temporary database. The startup write test redirects the destination to a temporary folder. It does not change your login configuration.
+
+In a graphical session set AFTERQUOTA_TEST_UI=1 to exercise Tk. For the unpacked extension install Playwright and its Chromium build, then set AFTERQUOTA_TEST_CHROMIUM=1. The test uses a fresh browser profile and intercepts HTTPS navigation with offline fixtures. It checks reminder storage, cancellation and alarm delivery without signing in. See the [desktop workflow](.github/workflows/desktop.yml).

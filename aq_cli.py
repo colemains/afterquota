@@ -10,6 +10,8 @@ import sys
 import time
 
 import native_cli
+from aq_runtime import active, lease, providers, stop_flag
+from aq_startup import startup
 from afterquota import Queue, Blocked
 from codex_session import capture, resume
 from providers import Review
@@ -43,6 +45,15 @@ def report(row):
 
 
 def worker(queue, once):
+    with lease(queue) as acquired:
+        if not acquired:
+            print("A worker already owns this queue.", file=sys.stderr)
+            return 1
+        stop_flag(queue, False)
+        return serve(queue, once)
+
+
+def serve(queue, once):
     def guarded(key, saved):
         try:
             return dispatch(key, saved)
@@ -53,7 +64,7 @@ def worker(queue, once):
                   file=sys.stderr, flush=True)
             raise
 
-    while True:
+    while not stop_flag(queue):
         try:
             row = queue.tick(guarded)
         except (sqlite3.Error, KeyboardInterrupt):
@@ -95,6 +106,10 @@ def main(argv=None):
     commands.add_parser("demo").add_argument("id")
     commands.add_parser("worker").add_argument("--once", action="store_true")
     commands.add_parser("list")
+    commands.add_parser("doctor", help="Show local provider and worker availability")
+    commands.add_parser("desktop", help="Open the local queue dashboard")
+    commands.add_parser("stop", help="Ask the worker to exit after its current step")
+    commands.add_parser("startup").add_argument("mode", choices=("enable", "disable", "status"))
     for name in ("result", "cancel"):
         commands.add_parser(name).add_argument("id")
     args = parser.parse_args(argv)
@@ -102,6 +117,29 @@ def main(argv=None):
     with closing(os.fdopen(os.open(args.db, os.O_CREAT | os.O_RDWR, 0o600), "rb")):
         pass
     queue = Queue(args.db)
+    if args.action == "desktop":
+        from aq_desktop import open_dashboard
+        return open_dashboard(queue)
+    if args.action == "doctor":
+        print("Worker", "running" if active(queue) else "stopped")
+        print("Login", startup(args.db))
+        for name, state in providers():
+            print(f"{name:15} {state}")
+        return 0
+    if args.action == "startup":
+        state = startup(args.db, args.mode)
+        print("Login", state)
+        if state == "conflict":
+            print("Existing login entry belongs to another installation or database.")
+            return 1
+        return 0
+    if args.action == "stop":
+        if active(queue):
+            stop_flag(queue, True)
+            print("Stopping after current step")
+        else:
+            print("Already stopped")
+        return 0
     if args.action in ("claude-status", "claude-failure"):
         from claude_hooks import observe
         event = json.load(sys.stdin)
@@ -151,6 +189,9 @@ def main(argv=None):
 def entry():
     try:
         return main()
+    except ImportError as error:
+        print(f"Missing component {error.name}. Check the desktop setup guide.", file=sys.stderr)
+        return 1
     except (Review, EOFError, OSError, KeyError) as error:
         print(f"{type(error).__name__}: check local setup, account and thread.", file=sys.stderr)
         return 1
