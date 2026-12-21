@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>AfterQuota</title>
+<style>
+body{background:#10202b;color:#f2f7f9;font:14px/1.5 system-ui;width:298px;margin:20px}
+h1{font-size:22px;margin:0}h1 span{color:#63e3c9}p{color:#c6d5dc}
+button,input{font:inherit;border-radius:6px;padding:8px;border:0;box-sizing:border-box}
+input,button{width:100%;margin-top:6px}button{cursor:pointer;font-weight:600;background:#63e3c9;color:#10202b}
+button:disabled{opacity:.5;cursor:default}#cancel{color:#c6d5dc;background:#253946}
+#status{border-top:1px solid #426070;padding-top:12px}
+</style>
+<h1>After<span>Quota</span></h1>
+<p>Reopen this conversation in a new tab. You decide what to send.</p>
+<label>Reset time on this device<input id="when" type="datetime-local" required></label>
+<button id="save">Schedule this chat</button>
+<p id="status" role="status"></p>
+<button id="cancel" hidden>Cancel scheduled return</button>
+<script src="popup.js"></script>
+</html>
