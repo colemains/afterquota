@@ -1,0 +1,39 @@
+name: Desktop
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  worker:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install .
+      - run: python -m unittest test_desktop.Local -v
+        env:
+          AFTERQUOTA_TEST_LOGIN: '1'
+  interface:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install . playwright
+      - run: python -m playwright install --with-deps chromium
+      - run: xvfb-run -a python -m unittest test_desktop -v
+        env:
+          AFTERQUOTA_TEST_UI: '1'
+          AFTERQUOTA_TEST_CHROMIUM: '1'
