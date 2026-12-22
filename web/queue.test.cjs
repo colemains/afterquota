@@ -53,7 +53,13 @@ function fixture() {
         async executeScript({ target, args }) {
           s.calls.push(args[0]);
           if (target.tabId === 2) return [{ result: { active: !!s.busy } }];
-          if (args[0] === "probe") return [{ result: { ready: !s.blocked }, documentId: "doc" }];
+          if (args[0] === "probe")
+            return [
+              {
+                result: { ready: !s.blocked && !s.locked, locked: s.locked, changed: s.changed },
+                documentId: s.doc || "doc",
+              },
+            ];
           assert.equal(target.documentIds[0], "doc");
           if (args[0] === "arm") {
             assert.equal(s.store.queue09[0].state, "claimed");
@@ -221,7 +227,7 @@ test("serialized double click, separate chats, clearing history", async () => {
   assert.equal(s.tabs.length, 2);
 });
 const { JSDOM } = require("jsdom");
-for (const kind of ["test", "open", "send"])
+for (const kind of ["test", "open", "send", "check"])
   test("popup and worker " + kind, async () => {
     const s = fixture(),
       dom = new JSDOM(fs.readFileSync(__dirname + "/popup.html", "utf8"), {
@@ -333,3 +339,104 @@ test("a failed resume leaves dispatch paused", async () => {
   assert.equal(s.store.queuePaused, true);
   assert.equal(s.tabs.length, 0);
 });
+for (const scenario of [
+  "unlock",
+  "check",
+  "timeout",
+  "pause",
+  "cancel",
+  "replaced",
+  "changed",
+  "revoked",
+  "duplicate",
+  "late",
+  "default",
+  "lost tab",
+])
+  test("locked editor · " + scenario, async () => {
+    const s = fixture();
+    const check = scenario === "check";
+    const { value } = await s.add({
+      kind: check ? "check" : "send",
+      consent: !check,
+      wait: scenario !== "default",
+    });
+    s.locked = true;
+    s.now = value.due;
+    await s.wake();
+    const current = () => s.store.queue09[0];
+    if (scenario === "default") {
+      assert.equal(current().state, "editor locked");
+      return;
+    }
+    assert.equal(current().state, "waiting");
+    assert.equal(current().follow.next, s.now + 60000);
+    await s.wake();
+    assert.equal(s.tabs.length, 1);
+    if (scenario === "pause") await s.send({ type: "pause" });
+    if (scenario === "cancel") await s.send({ type: "cancel", id: value.id });
+    if (scenario === "replaced") s.doc = "changed";
+    if (scenario === "changed") s.changed = true;
+    if (scenario === "revoked") s.permitted = false;
+    if (scenario === "lost tab") s.override = { active: true };
+    if (scenario === "late") s.now += 400000;
+    if (scenario === "timeout") {
+      for (let i = 0; i < 30; i++) {
+        s.now += 60000;
+        await s.wake();
+      }
+      assert.equal(current().state, "lock wait expired");
+    }
+    s.locked = false;
+    s.now += 60000;
+    s.boot();
+    await Promise.all([s.start(), s.wake()]);
+    assert.equal(s.tabs.length, 1);
+    assert.equal(
+      s.calls.filter((x) => x === "arm").length,
+      ["unlock", "duplicate"].includes(scenario) ? 1 : 0,
+    );
+    if (check) assert.equal(current().state, "editor ready · no send");
+    if (scenario === "pause") assert.equal(current().state, "skipped while paused");
+    if (scenario === "replaced") assert.equal(current().state, "document changed");
+    assert.notEqual(current().state, "waiting");
+  });
+for (const which of [
+  "ready",
+  "draft",
+  "replace",
+  "visit",
+  "click",
+  "lock",
+  "dialog",
+  "other ticket",
+])
+  test("worker pin · " + which, async () => {
+    const dom = new JSDOM('<form><textarea name="prompt" disabled></textarea></form>', {
+      url,
+      runScripts: "outside-only",
+    });
+    const w = dom.window;
+    w.HTMLElement.prototype.getClientRects = () => [{}];
+    w.eval(fs.readFileSync(__dirname + "/guard.js", "utf8"));
+    const probe = (ticket = "a") => w.guard("probe", 0, url, false, "worker", ticket);
+    const d = w.document,
+      editor = d.querySelector("textarea");
+    Object.defineProperty(d, "visibilityState", { value: "hidden" });
+    try {
+      const initial = probe();
+      assert.equal(initial.locked, true);
+      editor.disabled = false;
+      if (which === "draft") editor.value = "untouched";
+      if (which === "replace") editor.replaceWith(editor.cloneNode());
+      if (which === "visit") d.dispatchEvent(new w.Event("visibilitychange"));
+      if (which === "click") w.dispatchEvent(new w.Event("pointerdown"));
+      if (which === "lock") editor.readOnly = true;
+      if (which === "dialog") d.body.insertAdjacentHTML("beforeend", "<dialog open></dialog>");
+      const result = probe(which === "other ticket" ? "b" : "a");
+      assert.equal(!!result.ready, which === "ready");
+      assert.equal(editor.value, which === "draft" ? "untouched" : "");
+    } finally {
+      w.close();
+    }
+  });

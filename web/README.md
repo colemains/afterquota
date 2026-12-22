@@ -1,4 +1,4 @@
-# AfterQuota Web · 1.0 RC1
+# AfterQuota Web · 1.0 RC2
 
 Experimental, separate from the desktop worker. Test on a disposable plain text conversation in desktop Chrome or Edge. Avoid chats with files, projects, agents, connectors, tools or sensitive actions. Disable other auto-send tools first.
 
@@ -11,7 +11,7 @@ cd web
 npm run build
 ```
 
-Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `web/dist`. For a packaged download, select the extracted folder containing `manifest.json`. Chrome may show numeric version 0.10.0. The release label is 1.0.0-rc.1. Keep the older reminder-only companion disabled when testing this extension.
+Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `web/dist`. For a packaged download, select the extracted folder containing `manifest.json`. Chrome may show numeric version 0.10.1. The release label is 1.0.0-rc.2. Keep the older reminder-only companion disabled when testing this extension.
 
 | Interface | Available behavior |
 | --- | --- |
@@ -31,6 +31,16 @@ After a click or uncertain submission, inspect the conversation before selecting
 
 Open an existing chat in a regular Chrome profile. Choose **Queue → Test recovery · no send**, leave the proposed time a few minutes ahead, and click **Queue test**. Verify that the row is waiting. Close the popup, fully exit Chrome and reopen it shortly after the due time. Open Queue to look for **test passed**. This tests only alarm handling and local records. No tab opens and no message is sent. Chrome must run again within five minutes of the due time.
 
+### Check the background editor without sending
+
+On a regular ChatGPT conversation, choose **Queue → ChatGPT · check editor only**. Grant optional ChatGPT site access, return to Queue if the popup closes, then choose a future time and click **Queue editor check**. Leave the new tab in the background. **editor ready · no send** means the extension saw an empty, enabled editor twice. This check cannot type, click Send or verify your account quota.
+
+### If the editor is locked
+
+For **check editor only** and **send Continue once**, the optional wait checkbox allows a local check about once a minute for up to 30 minutes from the scheduled time. It applies only to the same visibly rendered, empty editor with an explicit disabled or read-only state. There are no test prompts. Missing editors, changed documents and dialogs do not qualify. An unlocked editor can belong to a fallback model.
+
+The queue saves the tab and document identifiers during this wait. Cancel a waiting job before its next check. Pausing during the wait skips it. A browser restart during this stage will usually invalidate the original document. The job stops instead of opening another tab. This is separate from restarting before a scheduled job first wakes.
+
 ### Background jobs
 
 - **Test recovery** is the default. It writes a local result only.
@@ -38,7 +48,7 @@ Open an existing chat in a regular Chrome profile. Choose **Queue → Test recov
 - **ChatGPT · send Continue once** is experimental. Use a disposable text-only conversation. Grant optional access to chatgpt.com, verify the job type and time, and check the one-send box. If Chrome closes the popup while granting access, reopen it and choose the job again. The worker opens a NEW background tab at the scheduled time and attempts one fixed message in that chat. Keep this new tab in the background during dispatch. It stops on a different URL, missing access, a blocked editor or an uncertain send. Inspect the chat to confirm delivery. The worker does not detect actual quota resets.
 - Unlike a timer on **This chat**, a Queue job survives closing or editing the original tab and does not ask again on restart. Never use it on a shared profile. The account, chat history, tools or selected model could change before dispatch. Cancel waiting jobs in Queue before making changes. The Cancel control disappears once claimed. No replay after an interrupted attempt.
 - Chrome alarms can run late. The extension does not wake a powered-off PC. Schedule up to 20 different chats up to seven days ahead. A job over five minutes late expires. A restart restores pending alarms. History distinguishes a click from verified delivery. Clear completed history from Queue.
-- Queue records include the private chat URL, action, random ID, local timing and status. They use extension-local storage. Up to 50 finished jobs plus unresolved attempts are displayed for seven days, with older entries pruned on later queue writes. No conversation text or authentication details are stored. Optional site access stays granted until revoked in Chrome extension settings. No-send tests and tab returns do not require it. Removing or disabling the extension stops its worker.
+- Queue records include the private chat URL, action, random ID, local timing and status. They use extension-local storage. Up to 50 finished jobs plus unresolved attempts are displayed for seven days, with older entries pruned on later queue writes. No conversation text or authentication details are stored. Optional site access stays granted until revoked in Chrome extension settings. The timer-only test and tab returns do not require site access. The editor check does. Removing or disabling the extension stops its worker.
 
 ## Dashboard
 
@@ -93,6 +103,8 @@ Each timer belongs to one loaded tab. Schedule only once per conversation. Closi
 The extension requests activeTab, alarms, scripting and storage, with optional site access for background sending. It makes no external network calls of its own. It checks the current URL and local composer controls. Only the site's own Send button submits the fixed text.
 
 ## Development and tests
+
+The Web extension workflow runs the Node suite and packages an unpacked build on changes to this directory. The workflow uses simulated browser APIs. Do not infer live quota recovery from a passing workflow.
 
 Run `npm ci --ignore-scripts` and `npm test` from the web source directory. The suites use simulated pages, local clocks and mock Chrome APIs. For the daylight saving test, set TZ to America/New_York. No provider credentials or live prompts are required. The packaged ZIP excludes the test fixtures and npm dependencies.
 

@@ -9,13 +9,20 @@ async function requestQueue(message) {
 }
 function queueMode() {
   const kind = el("kind").value;
-  el("opt").hidden = kind !== "send";
+  el("opt").hidden = !["check", "send"].includes(kind);
+  el("sendConsent").hidden = kind !== "send";
+  el("qWait").checked = false;
   el("qAgree").checked = false;
   el("add").disabled = held || kind === "send";
-  el("add").textContent = { test: "Queue test", open: "Queue tab return", send: "Queue one send" }[
-    kind
-  ];
+  el("add").textContent = {
+    test: "Queue test",
+    check: "Queue editor check",
+    open: "Queue tab return",
+    send: "Queue one send",
+  }[kind];
   el("qHelp").textContent = {
+    check:
+      "Opens a background ChatGPT tab and checks for an empty, enabled editor. No typing or sending.",
     test: "Records a test result at the chosen time. No chat opens and no prompt is sent.",
     open: "Opens the saved URL in a new tab. No prompt is sent.",
     send: "Separate opt-in for this job only. Keep this chat untouched until the attempt.",
@@ -60,9 +67,9 @@ async function showJobs() {
       title.textContent = url.hostname + " · " + url.pathname.slice(-8) + " · " + job.kind;
       detail.textContent =
         (job.reviewed ? "Reviewed · " : "") +
-        job.state +
+        (job.follow && job.state === "waiting" ? "Locked · next check" : job.state) +
         " · " +
-        new Date(waiting(job) ? job.due : job.updated).toLocaleString();
+        new Date(waiting(job) ? (job.follow?.next ?? job.due) : job.updated).toLocaleString();
       info.append(title, detail);
       row.append(info);
       if (job.state === "waiting") {
@@ -120,6 +127,7 @@ async function openQueue() {
       throw Error("Open a non-private ChatGPT, Claude or Gemini conversation to add a job.");
     selected = { tabId: tab.id, url: tab.url.replace(/\/$/, "") };
     el("qSend").disabled = !selected.url.startsWith("https://chatgpt.com/");
+    el("qCheck").disabled = el("qSend").disabled;
     el("qStatus").textContent =
       "Selected · " + new URL(selected.url).hostname + " · " + selected.url.slice(-8);
     el("qTime").value = minuteText(Date.now() + 180000);
@@ -140,6 +148,10 @@ el("grant").onclick = async () => {
 };
 el("kind").onchange = queueMode;
 el("qTime").oninput = queueMode;
+el("qWait").onchange = () => {
+  el("qAgree").checked = false;
+  el("add").disabled = held || el("kind").value === "send";
+};
 el("qAgree").onchange = () => {
   el("add").disabled = held || !el("qAgree").checked;
 };
@@ -150,7 +162,14 @@ el("add").onclick = async () => {
   el("add").disabled = true;
   try {
     const due = localMinute(el("qTime").value);
-    await requestQueue({ type: "schedule", ...selected, kind, due, consent });
+    await requestQueue({
+      type: "schedule",
+      ...selected,
+      kind,
+      due,
+      consent,
+      wait: el("qWait").checked,
+    });
     el("qStatus").textContent = "Queued · " + new Date(due).toLocaleString();
   } catch (e) {
     queueError(e);

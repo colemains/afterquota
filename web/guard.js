@@ -1,5 +1,5 @@
 // Injected only into the selected tab, in Chrome's isolated extension world.
-function guard(action, due, expected, remember = false, mode = "time") {
+function guard(action, due, expected, remember = false, mode = "time", ticket = "") {
   const state = (globalThis.afterQuotaPreview ??= { active: false, message: "Ready for a timer." });
   const report = () => ({
     active: state.active,
@@ -177,6 +177,54 @@ function guard(action, due, expected, remember = false, mode = "time") {
     (!empty()
       ? "Draft or formatting detected. Save your draft elsewhere and try an empty box."
       : "");
+  // Pin a background operation to one uninterrupted, hidden document.
+  // No message or banner contents are returned to the worker.
+  if (mode === "worker" && ticket) {
+    if (action === "probe" && !state.worker) {
+      const pin = (state.worker = { ticket, changed: false });
+      const stopWatching = new AbortController();
+      function invalidate() {
+        pin.changed = true;
+        stopWatching.abort();
+      }
+      for (const event of [
+        "visibilitychange",
+        "pagehide",
+        "pointerdown",
+        "keydown",
+        "input",
+        "paste",
+        "popstate",
+        "hashchange",
+      ])
+        window.addEventListener(event, invalidate, { signal: stopWatching.signal, capture: true });
+      window.navigation?.addEventListener("navigate", invalidate, { signal: stopWatching.signal });
+      pin.release = () => stopWatching.abort();
+    }
+    const pin = state.worker;
+    if (
+      !pin ||
+      pin.ticket !== ticket ||
+      pin.changed ||
+      !same() ||
+      document.visibilityState !== "hidden"
+    )
+      return { changed: true, active: false, ready: false };
+    if (action === "probe") {
+      const issue = reason(true);
+      if (pin.node && (pin.node !== composer || pin.container !== form))
+        return { changed: true, active: false };
+      if (issue || !empty()) return { active: false, ready: false, changed: !!pin.node };
+      pin.node = composer;
+      pin.container = form;
+      return { ready: !locked(), locked: locked(), active: false };
+    }
+    if (action === "arm") {
+      pin.release();
+      if (reason() || !pin.node || pin.node !== composer || pin.container !== form || !empty())
+        return reject("Editor changed. No send.");
+    }
+  }
   if (action === "probe") return { ready: !check(), active: false };
   function sendControl() {
     const controls = [...form.querySelectorAll('button,[role="button"]')].filter(

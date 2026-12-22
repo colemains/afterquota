@@ -20,7 +20,7 @@
         <path d="M27 12a12 12 0 1 0-2 12M27 5v7h-7M16 9v8l5 3" />
       </svg>
       <h1>After<span>Quota</span></h1>
-      <small>1.0 RC1</small>
+      <small>1.0 RC2</small>
     </header>
     <nav aria-label="Dashboard">
       <button id="home" aria-pressed="true">This chat</button
@@ -111,6 +111,7 @@
           <label
             >Job<select id="kind">
               <option value="test">Test recovery · no send</option>
+              <option value="check" id="qCheck">ChatGPT · check editor only</option>
               <option value="open">Reopen chat only</option>
               <option value="send" id="qSend">ChatGPT · send Continue once</option>
             </select></label
@@ -127,6 +128,12 @@
             </p>
             <button id="grant">Allow access to chatgpt.com</button>
             <label class="check"
+              ><input id="qWait" type="checkbox" /><span
+                >If locked, check this hidden tab once a minute for up to 30 minutes. An enabled
+                editor may use a fallback model.</span
+              ></label
+            >
+            <label class="check" id="sendConsent"
               ><input id="qAgree" type="checkbox" /><span
                 >Send “Continue” once, even after restart. This can use quota or tools.</span
               ></label
@@ -138,8 +145,8 @@
         <div id="jobs"></div>
         <button id="clearJobs">Clear reviewed and finished jobs</button>
         <p>
-          Chrome must be running or reopen within five minutes of the scheduled time. Pending jobs
-          can be canceled until dispatch begins.
+          Chrome must be running or reopen within five minutes of the scheduled time. Cancel a
+          waiting job before its next check. Keep the new tab in the background.
         </p>
       </section>
     </main>

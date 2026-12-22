@@ -2,7 +2,9 @@
 importScripts("guard.js");
 const STORE = "queue09",
   DAY = 86400000,
-  LATE = 300000;
+  LATE = 300000,
+  WINDOW = 1800000,
+  INTERVAL = 60000;
 const access = { origins: ["https://chatgpt.com/*"] };
 const local = chrome.storage.local;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -58,13 +60,13 @@ async function schedule(msg) {
   const { due, kind } = msg;
   const tab = await chrome.tabs.get(msg.tabId);
   const url = normalize(tab.url);
-  if (tab.incognito || url !== msg.url || !["send", "open", "test"].includes(kind))
+  if (tab.incognito || url !== msg.url || !["send", "open", "test", "check"].includes(kind))
     throw Error("Reopen the popup in the original non-private chat.");
   if (!Number.isSafeInteger(due) || due <= Date.now() || due > Date.now() + 7 * DAY)
     throw Error("Choose a future time within seven days.");
-  if (kind === "send") {
+  if (kind === "send" || kind === "check") {
     if (
-      msg.consent !== true ||
+      (kind === "send" && msg.consent !== true) ||
       !url.startsWith("https://chatgpt.com/c/") ||
       !(await chrome.permissions.contains(access))
     )
@@ -88,6 +90,7 @@ async function schedule(msg) {
   if (kind === "send" && data.filter(review).length >= 50)
     throw Error("Review pending send attempts before scheduling more.");
   const job = { id: crypto.randomUUID(), kind, url, due, state: "waiting", updated: Date.now() };
+  if ((kind === "send" || kind === "check") && msg.wait === true) job.until = due + WINDOW;
   // Install the alarm inside the same serialization boundary as the write.
   await chrome.alarms.create(alarm(job.id), { when: due });
   await write([...data, job]);
@@ -123,7 +126,7 @@ async function control(msg) {
     const now = Date.now();
     for (const job of data) {
       if (job.state !== "waiting") continue;
-      if (job.due <= now) {
+      if (job.follow || job.due <= now) {
         job.state = "skipped while paused";
         job.updated = now;
       } else await chrome.alarms.create(alarm(job.id), { when: job.due });
@@ -136,19 +139,21 @@ async function control(msg) {
 }
 async function deliver(job) {
   const url = normalize(job.url);
-  if (url !== job.url || Date.now() < job.due || Date.now() > job.due + LATE) return "expired";
+  const end = job.follow ? job.until : job.due + LATE;
+  if (url !== job.url || Date.now() < job.due || Date.now() > end) return "expired";
   if (job.kind === "test") return "test passed";
   if (job.kind === "open") {
     await chrome.tabs.create({ url, active: false });
     return "tab opened";
   }
   if (
-    job.kind !== "send" ||
+    !["send", "check"].includes(job.kind) ||
     !url.startsWith("https://chatgpt.com/c/") ||
     !(await chrome.permissions.contains(access))
   )
     return "access missing";
-  const { id } = await chrome.tabs.create({ url, active: false });
+  // A deferred check must stay on the original document, even after worker suspension.
+  const id = job.follow?.tabId ?? (await chrome.tabs.create({ url, active: false })).id;
   // Never automate a tab the user has selected, a redirect or an ambiguous load.
   for (let i = 0; i < 20; i++) {
     await sleep(1000);
@@ -160,10 +165,21 @@ async function deliver(job) {
     const [probe] = await chrome.scripting.executeScript({
       target: { tabId: id },
       func: guard,
-      args: ["probe", 0, url],
+      args: ["probe", 0, url, false, "worker", job.id],
     });
     if (!probe?.documentId || probe.result?.active) return "review tab";
-    if (!probe.result?.ready) continue;
+    if (job.follow && probe.documentId !== job.follow.documentId) return "document changed";
+    if (probe.result?.changed) return "tab changed";
+    if (probe.result?.locked) {
+      if (!job.until) return "editor locked";
+      const next = Date.now() + INTERVAL;
+      if (next + 5000 > job.until) return "lock wait expired";
+      return { tabId: id, documentId: probe.documentId, next };
+    }
+    if (!probe.result?.ready) {
+      if (job.follow) return "editor changed";
+      continue;
+    }
     const target = { tabId: id, documentIds: [probe.documentId] };
     await sleep(1500);
     const checked = await chrome.tabs.get(id);
@@ -174,12 +190,21 @@ async function deliver(job) {
       checked.status !== "complete"
     )
       return "tab changed";
-    if (Date.now() < job.due || Date.now() + 3000 > job.due + LATE) return "expired";
+    if (Date.now() < job.due || Date.now() + 3000 > end) return "expired";
+    if (job.kind === "check") {
+      const [last] = await chrome.scripting.executeScript({
+        target,
+        func: guard,
+        args: ["probe", 0, url, false, "worker", job.id],
+      });
+      return last?.result?.ready ? "editor ready · no send" : "editor changed";
+    }
+    if (await paused()) return "skipped while paused";
     // Exactly one call capable of arming a send. No retries after this boundary.
     const [armed] = await chrome.scripting.executeScript({
       target,
       func: guard,
-      args: ["arm", Date.now() + 3000, url, false, "worker"],
+      args: ["arm", Date.now() + 3000, url, false, "worker", job.id],
     });
     if (!armed?.result?.active) return "blocked before send";
     for (let n = 0; n < 14; n++) {
@@ -211,13 +236,14 @@ async function wake() {
     const hold = await paused();
     for (const job of data) {
       if (job.state !== "waiting") continue;
-      if (job.due > now) {
-        await chrome.alarms.create(alarm(job.id), { when: job.due });
+      const next = job.follow?.next ?? job.due;
+      if (next > now && !(hold && job.follow)) {
+        await chrome.alarms.create(alarm(job.id), { when: next });
         continue;
       }
       job.updated = now;
       if (hold) job.state = "skipped while paused";
-      else if (now - job.due > LATE) job.state = "expired";
+      else if (now - next > LATE || (job.follow && now >= job.until)) job.state = "expired";
       else {
         job.state = "claimed";
         pending.push(job);
@@ -238,7 +264,15 @@ async function wake() {
           const data = await records(),
             record = data.find((j) => j.id === job.id);
           if (record?.state === "claimed") {
-            record.state = result;
+            const delayed = typeof result === "object";
+            if (delayed && !(await paused())) {
+              await chrome.alarms.create(alarm(record.id), { when: result.next });
+              record.follow = result;
+              record.state = "waiting";
+            } else {
+              delete record.follow;
+              record.state = delayed ? "skipped while paused" : result;
+            }
             record.updated = Date.now();
             await write(data);
           }
