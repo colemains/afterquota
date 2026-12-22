@@ -2,15 +2,17 @@
 
 **Queue a chat turn once. Resume it when the provider says to try again.**
 
-[Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Web RC1](web/) · [Reminder only](extension/) · [Contributing](CONTRIBUTING.md)
+[Desktop setup](DESKTOP.md) · [Quick start](#quick-start) · [Provider support](#provider-support) · [Local sessions](SESSIONS.md) · [Codex](#continue-a-local-codex-thread) · [Worker guide](#run-the-worker) · [Web RC2](web/) · [Reminder only](extension/) · [Contributing](CONTRIBUTING.md)
 
-**Web 1.0 RC1 · Desktop RC5 · Python 1.0.0rc7** · Python 3.10+ · SQLite 3.35+ · MIT
+**Web 1.0 RC2 · Desktop RC5 · Python 1.0.0rc7** · Python 3.10+ · SQLite 3.35+ · MIT
 
 A long wait should survive a reboot. AfterQuota records an unfinished text request in SQLite, waits for an explicit reset signal and tries the same request again. If the service may already have processed it, the worker stops for review.
 
 ## Browser extension
 
-[AfterQuota Web RC1](web/) can schedule one **Continue** attempt in a supported ChatGPT conversation or reopen a ChatGPT, Claude or Gemini tab. The optional background queue survives browser restarts. Pause waiting jobs, cancel an individual schedule or review an uncertain send before trying again.
+[AfterQuota Web RC2](web/) can schedule one **Continue** attempt in a supported ChatGPT conversation or reopen a ChatGPT, Claude or Gemini tab. The optional background queue survives browser restarts. Pause waiting jobs, cancel an individual schedule or review an uncertain send before trying again.
+
+[Download the web extension from Releases](https://github.com/colemains/afterquota/releases). Extract the AfterQuota-Web ZIP and load the folder containing manifest.json. Try **ChatGPT · check editor only** to verify background readiness without sending a message. The optional lock wait rechecks the same hidden editor for up to 30 minutes.
 
 From a checkout with Node.js 24+, run `npm --prefix web run build`. Open `chrome://extensions`, enable **Developer mode**, choose **Load unpacked** and select `web/dist`. Start with **Queue → Test recovery · no send**. See the [browser guide](web/README.md) for permissions, limits and testing.
 
@@ -53,8 +55,8 @@ Run `python demo_api.py` for three simulated services over loopback. Each reject
 | [Gemini CLI](SESSIONS.md) | One plan-mode follow-up | Explicit time, eligible accounts only |
 | [Antigravity CLI](SESSIONS.md) | Experimental conversation follow-up | Explicit time, ID checked after dispatch |
 | Other JSON APIs | Your callback | Opt-in HTTP 429 + Retry-After or explicit Unix timestamp |
-| ChatGPT web | One opt-in text follow-up or tab return | Scheduled time or editor readiness in [Web RC1](web/) |
-| Claude.ai and Gemini web | Tab return only | Scheduled time in [Web RC1](web/) |
+| ChatGPT web | One opt-in text follow-up or tab return | Scheduled time or editor readiness in [Web RC2](web/) |
+| Claude.ai and Gemini web | Tab return only | Scheduled time in [Web RC2](web/) |
 | [Reminder-only companion](extension/) | One saved ChatGPT, Claude or Gemini URL | Scheduled time |
 
 The first three integrations use official SDKs. API keys and billing are separate from signing in to a chat website. A host must record unfinished work before AfterQuota can resume it. No automatic recovery of interrupted streams, partially completed tool calls or hidden conversation state.
@@ -197,7 +199,7 @@ The default database at `~/.afterquota/queue.db` holds plaintext prompts and res
 
 ## Verification
 
-The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Windows trials confirmed scheduled continuation with Codex, Claude Code and Antigravity 1.6.1. The Codex and Antigravity trials used standalone test scripts. Automated Antigravity tests use simulated events. The desktop workflow exercises the reminder-only extension in Chromium against offline fixtures. Web RC1 has a separate simulated suite. A Windows tester confirmed scheduled ChatGPT delivery after a browser restart in Web Preview 0.9. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
+The release candidate was exercised with Python 3.12, OpenAI 3.74.1, Anthropic 2.23.0 and google-genai 3.12.0 against simulated HTTP responses. Claude Code 2.1.353 and Gemini CLI 0.74.1 resumed local sessions against a loopback server. Windows trials confirmed scheduled continuation with Codex, Claude Code and Antigravity 1.6.1. The Codex and Antigravity trials used standalone test scripts. Automated Antigravity tests use simulated events. The desktop workflow exercises the reminder-only extension in Chromium against offline fixtures. The [web workflow](.github/workflows/web.yml) runs simulated extension tests and packages the build. A Windows tester confirmed scheduled ChatGPT delivery after a browser restart in Web Preview 0.9. A separate test used the real Codex 0.172.0-alpha.2 app server across process restarts with a loopback model and simulated account limits. Live subscription resets and paid API trials remain unverified. See [the test guide](CONTRIBUTING.md) for reproduction steps.
 
 ## Related projects
 

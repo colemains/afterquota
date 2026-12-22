@@ -4,7 +4,7 @@ Keep credentials in your worker environment. Run a separate worker and database 
 
 The [reminder-only companion](extension/) saves one chat URL and timestamp in the current browser profile. It has no content script. On a shared computer, another person may see the reopened tab.
 
-## Web RC1
+## Web extension
 
 The [web extension](web/) uses the selected tab, scripting, alarms and local storage. Optional site access for chatgpt.com allows a scheduled send in a new tab. A browser restart, closing the original tab or changing that chat does not cancel a Queue job. Cancel pending jobs before switching accounts or profiles. Revoke optional site access in the browser when no longer needed.
 

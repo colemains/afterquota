@@ -61,7 +61,7 @@ python verify_desktop.py
 
 The verifier extracts the archive into a temporary folder, opens the dashboard, runs a demo worker and checks each bundled API client against a local HTTP server. A second worker process must finish the saved conversation after a simulated 429. On headless Linux, use `xvfb-run -a python verify_desktop.py`. The workflow uploads only archives that pass on their target OS.
 
-## Web RC1
+## Web extension
 
 Use Node.js 24 or later from the repository root.
 
