@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>AfterQuota</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <svg
+        aria-hidden="true"
+        width="32"
+        height="32"
+        viewBox="0 0 32 32"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2.6"
+        stroke-linecap="round"
+      >
+        <path d="M27 12a12 12 0 1 0-2 12M27 5v7h-7M16 9v8l5 3" />
+      </svg>
+      <h1>After<span>Quota</span></h1>
+      <small>1.0 RC1</small>
+    </header>
+    <nav aria-label="Dashboard">
+      <button id="home" aria-pressed="true">This chat</button
+      ><button id="background" aria-pressed="false">Queue</button
+      ><button id="saved" aria-pressed="false">Saved <span id="count"></span></button
+      ><button id="tests" aria-pressed="false">Diagnostics</button>
+    </nav>
+    <main>
+      <section id="overview">
+        <div id="card">
+          <div id="live" hidden>
+            <div id="phase"></div>
+            <output id="remaining" aria-live="off"></output
+            ><progress id="progress" max="1" value="0"></progress>
+          </div>
+          <div id="status" role="status">Checking this tab…</div>
+        </div>
+        <button id="cancel" hidden>Cancel timer</button>
+        <div id="setup" hidden>
+          <section id="record" hidden>
+            <p id="warning"></p>
+            <button id="forget">Clear saved record</button>
+          </section>
+          <label
+            >When to send<select id="mode">
+              <option value="time">At a scheduled time</option>
+              <option value="grace">After reset · wait up to 30 min if locked</option>
+              <option value="unlock">When the box unlocks · up to 8 hours</option>
+            </select></label
+          >
+          <p id="modeHelp"></p>
+          <div id="clock">
+            <label
+              >Reset phrase <em>Optional</em
+              ><input
+                id="notice"
+                maxlength="500"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Resets at 9:15 PM or try again in 45 min"
+            /></label>
+            <p id="hint" role="status">Rounds up to a minute and adds two minutes.</p>
+            <label
+              >Send time <em>Local time</em><input type="datetime-local" id="when" required
+            /></label>
+          </div>
+          <label class="switch"
+            ><b>Persistent Mode</b><input id="remember" type="checkbox" role="switch"
+          /></label>
+          <p id="persist">Save this chat ID and time locally. Confirm again after a restart.</p>
+          <label class="check"
+            ><input type="checkbox" id="agree" /><span
+              >Allow one “Continue” in this chat. It can use quota and the current model or
+              tools.</span
+            ></label
+          >
+          <button id="arm" disabled>Schedule one send</button>
+        </div>
+        <p class="foot">
+          Keep this tab open and untouched, and the PC awake. AfterQuota cannot verify quota.
+        </p>
+      </section>
+      <section id="library" hidden>
+        <h2>Saved conversations</h2>
+        <p>
+          Local records only. A saved time doesn’t mean a timer is running. Open a chat and select
+          AfterQuota to review it.
+        </p>
+        <div id="rows"></div>
+      </section>
+      <section id="checks" hidden>
+        <h2>Diagnostics</h2>
+        <p>These checks never send a message. Open an idle ChatGPT conversation first.</p>
+        <button id="dry">Test timer · 15 seconds</button>
+        <button id="simulate">Simulate unlock</button>
+        <button id="practice">Test restart recovery</button>
+        <button id="inspect">Check Send button</button>
+        <p>For the button check, type Continue and leave it unsent. Clear the draft afterward.</p>
+      </section>
+      <section id="queue" hidden>
+        <div class="row">
+          <h2>Background queue</h2>
+          <button id="pause" disabled>Pause queue</button>
+        </div>
+        <p id="pauseInfo"></p>
+        <p id="qStatus" role="status">Choose a chat to schedule a job.</p>
+        <div id="qSetup" hidden>
+          <label
+            >Job<select id="kind">
+              <option value="test">Test recovery · no send</option>
+              <option value="open">Reopen chat only</option>
+              <option value="send" id="qSend">ChatGPT · send Continue once</option>
+            </select></label
+          >
+          <label
+            >Local time · within seven days<input type="datetime-local" id="qTime" required
+          /></label>
+          <p id="qHelp"></p>
+          <div id="opt" hidden>
+            <p>
+              Experimental. Opens a new background tab even after restart. Cannot verify account,
+              model, other devices, changes to this chat, or quota. Use only a private profile and
+              idle plain text chats. Cancel here before editing the chat.
+            </p>
+            <button id="grant">Allow access to chatgpt.com</button>
+            <label class="check"
+              ><input id="qAgree" type="checkbox" /><span
+                >Send “Continue” once, even after restart. This can use quota or tools.</span
+              ></label
+            >
+          </div>
+          <button id="add">Queue test</button>
+        </div>
+        <h3>Jobs and recent history</h3>
+        <div id="jobs"></div>
+        <button id="clearJobs">Clear reviewed and finished jobs</button>
+        <p>
+          Chrome must be running or reopen within five minutes of the scheduled time. Pending jobs
+          can be canceled until dispatch begins.
+        </p>
+      </section>
+    </main>
+    <script src="reset.js"></script>
+    <script src="guard.js"></script>
+    <script src="popup.js"></script>
+    <script src="queue.js"></script>
+  </body>
+</html>

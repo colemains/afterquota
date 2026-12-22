@@ -1,0 +1,266 @@
+:root {
+  color-scheme: dark;
+  --accent: #71ead0;
+  --line: #29404c;
+  --dim: #b3c5cf;
+  --bg: #0c1821;
+  --panel: #142631;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  width: 376px;
+  background: var(--bg);
+  color: #f1f6fa;
+  font:
+    13px/1.4 system-ui,
+    sans-serif;
+}
+header,
+nav,
+.switch,
+.check,
+.row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+header {
+  padding: 14px 18px 10px;
+  color: var(--accent);
+}
+h1,
+h2 {
+  margin: 0;
+  color: white;
+  letter-spacing: -0.6px;
+  font-size: 20px;
+}
+h1 span,
+#count,
+#modeHelp,
+#phase {
+  color: var(--accent);
+}
+small,
+#phase {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 1.3px;
+}
+small {
+  margin-left: auto;
+  color: var(--dim);
+}
+nav {
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+  padding: 0 12px;
+}
+nav button {
+  flex: 1;
+  background: none;
+  margin: 0;
+  color: var(--dim);
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+}
+nav [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+main {
+  padding: 13px 18px;
+}
+button,
+input,
+select {
+  font: inherit;
+  border-radius: 8px;
+}
+button,
+input:not([type="checkbox"]),
+select {
+  width: 100%;
+  padding: 8px 10px;
+  margin-top: 5px;
+}
+input:not([type="checkbox"]),
+select {
+  background: var(--panel);
+  border: 1px solid #37505d;
+  color: white;
+}
+button {
+  border: 0;
+  background: #213947;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+button:hover:enabled {
+  filter: brightness(1.18);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+#arm {
+  background: var(--accent);
+  color: #062923;
+  padding: 10px;
+}
+#cancel,
+#forget {
+  color: #ffcdc3;
+}
+#card,
+#record {
+  border-radius: 10px;
+  background: #133336;
+  padding: 10px 12px;
+  color: #bcf8eb;
+}
+#record {
+  background: #332e24;
+  color: #ffe2b1;
+  margin-top: 8px;
+}
+#live {
+  text-align: center;
+  padding: 12px 0;
+}
+output {
+  display: block;
+  font:
+    600 42px/1.35 ui-monospace,
+    monospace;
+  color: white;
+}
+progress {
+  width: 100%;
+  height: 6px;
+  accent-color: var(--accent);
+}
+label {
+  display: block;
+  margin-top: 10px;
+  font-weight: 600;
+}
+p,
+em {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--dim);
+  margin: 5px 0;
+}
+em {
+  float: right;
+  font-style: normal;
+  margin: 0;
+}
+.switch {
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+  cursor: pointer;
+}
+#remember {
+  appearance: none;
+  margin: 0;
+  width: 36px;
+  height: 21px;
+  background: #425763;
+  padding: 3px;
+  border-radius: 20px;
+  cursor: pointer;
+}
+#remember:before {
+  content: "";
+  display: block;
+  background: white;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+}
+#remember:checked {
+  background: var(--accent);
+}
+#remember:checked:before {
+  transform: translateX(15px);
+  background: #12332e;
+}
+#remember:disabled {
+  opacity: 0.35;
+}
+.check {
+  align-items: flex-start;
+  font-weight: 400;
+  margin-bottom: 6px;
+}
+#agree {
+  accent-color: var(--accent);
+  margin: 2px 0;
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.foot {
+  margin: 9px 0 0;
+}
+.row {
+  justify-content: space-between;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.row button {
+  width: auto;
+  margin: 0;
+}
+.row p {
+  margin: 2px 0;
+}
+#rows {
+  margin-top: 12px;
+}
+#checks button {
+  padding: 12px;
+  margin: 6px 0;
+  text-align: left;
+}
+nav button {
+  padding: 9px 3px;
+  font-size: 12px;
+}
+#add {
+  background: var(--accent);
+  color: #062923;
+}
+#qStatus {
+  background: var(--panel);
+  padding: 9px;
+  border-radius: 7px;
+  color: var(--accent);
+}
+#qAgree {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: var(--accent);
+}
+#jobs {
+  max-height: 220px;
+  overflow: auto;
+}
+h3 {
+  margin: 15px 0 6px;
+}

@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "AfterQuota \u00b7 Web RC1",
+  "description": "Schedule a ChatGPT continuation or reopen a ChatGPT, Claude or Gemini chat. Experimental.",
+  "version": "0.10.0",
+  "version_name": "1.0.0-rc.1",
+  "permissions": ["activeTab", "scripting", "storage", "alarms"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "AfterQuota preview"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "optional_host_permissions": ["https://chatgpt.com/*"]
+}
