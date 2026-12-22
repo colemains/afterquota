@@ -1,0 +1,37 @@
+name: Web extension
+on:
+  push:
+    paths: ['web/**', '.github/workflows/web.yml', 'LICENSE']
+  pull_request:
+    paths: ['web/**', '.github/workflows/web.yml', 'LICENSE']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: web
+    env:
+      TZ: America/New_York
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm test
+      - run: npm run build
+      - name: Check packaged scripts
+        run: |
+          for file in dist/*.js; do node --check "$file"; done
+          node -e "const fs=require('node:fs');const m=require('./dist/manifest.json');for(const f of [m.action.default_popup,m.background.service_worker])fs.accessSync('dist/'+f)"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AfterQuota-Web
+          path: web/dist/
+          if-no-files-found: error
