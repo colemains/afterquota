@@ -60,3 +60,15 @@ python verify_desktop.py
 ```
 
 The verifier extracts the archive into a temporary folder, opens the dashboard, runs a demo worker and checks each bundled API client against a local HTTP server. A second worker process must finish the saved conversation after a simulated 429. On headless Linux, use `xvfb-run -a python verify_desktop.py`. The workflow uploads only archives that pass on their target OS.
+
+## Web RC1
+
+Use Node.js 24 or later from the repository root.
+
+```sh
+npm --prefix web ci --ignore-scripts
+npm --prefix web test
+npm --prefix web run build
+```
+
+Set the environment variable `TZ` to `America/New_York` to include the daylight saving transition test. The suite simulates browser pages and extension APIs. Load `web/dist` in a disposable Chrome profile for a manual check. Follow the [Web release checks](web/README.md#release-checks) and report no-send simulations separately from observed provider behavior. Never commit browser data, account details or transcripts.
